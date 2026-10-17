@@ -1,0 +1,13 @@
+{
+  "name": "frigate-workspace",
+  "private": true,
+  "packageManager": "pnpm@12.14.0",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "contracts:generate": "pnpm --filter @frigate/contracts generate",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test"
+  }
+}

@@ -399,12 +399,23 @@ CMD ["sleep", "infinity"]
 # This should be architecture agnostic, so speed up the build on multiarch by not using QEMU.
 FROM --platform=$BUILDPLATFORM node:20 AS web-build
 
+# The web app is part of a pnpm workspace with the packages it shares with the
+# other apps. Install only what it needs, from the manifests, so the layer is
+# cached until dependencies change.
+RUN npm install --global pnpm@12.14.0
 WORKDIR /work
-COPY web/package.json web/package-lock.json ./
-RUN npm install
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches/ patches/
+COPY web/package.json web/
+COPY packages/contracts/package.json packages/contracts/
+COPY packages/client/package.json packages/client/
+RUN pnpm install --frozen-lockfile --filter @frigate/web...
 
-COPY web/ ./
-RUN npm run build \
+COPY tsconfig.base.json ./
+COPY packages/ packages/
+COPY web/ web/
+WORKDIR /work/web
+RUN pnpm run build \
     && mv dist/BASE_PATH/monacoeditorwork/* dist/assets/ \
     && rm -rf dist/BASE_PATH
 
@@ -417,7 +428,7 @@ COPY migrations migrations/
 # importable next to the frigate package, so every image variant built from
 # this rootfs gets it; Frigate falls back to Python if it cannot load
 COPY --from=native-build /native/ ./
-COPY --from=web-build /work/dist/ web/
+COPY --from=web-build /work/web/dist/ web/
 
 # Frigate final container
 FROM deps AS frigate

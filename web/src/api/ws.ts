@@ -19,85 +19,31 @@ import {
   Job,
 } from "@/types/ws";
 import { FrigateStats } from "@/types/stats";
-import { isEqual } from "lodash";
+import { TopicStore, type FeedMessage } from "@frigate/client";
 import { WsSendContext } from "./wsContext";
 import type { Update, WsSend } from "./wsContext";
 
 export type { Update };
 
-export type WsFeedMessage = {
-  topic: string;
-  payload: unknown;
-  timestamp: number;
-  id: string;
-};
+export type WsFeedMessage = FeedMessage;
 
-type WsState = {
-  [topic: string]: unknown;
-};
-
-// External store for WebSocket state using useSyncExternalStore
 type Listener = () => void;
 
-const wsState: WsState = {};
-const wsTopicListeners = new Map<string, Set<Listener>>();
+// The latest value of every websocket topic. The store, and the expansion of
+// camera_activity into per-camera topics, are shared with the other apps
+// through @frigate/client; this module adapts them to React.
+export const wsStore = new TopicStore();
 
-// Reset all module-level state. Called on WsProvider unmount to prevent
-// stale data from leaking across mount/unmount cycles (e.g. HMR, logout)
+// Reset all state. Called on WsProvider unmount to prevent stale data from
+// leaking across mount/unmount cycles (e.g. HMR, logout)
 export function resetWsStore() {
-  for (const key of Object.keys(wsState)) {
-    delete wsState[key];
-  }
-  wsTopicListeners.clear();
-  lastCameraActivityPayload = null;
-  wsMessageSubscribers.clear();
-  wsMessageIdCounter = 0;
+  wsStore.reset();
 }
 
 // Parse and apply a raw WS message synchronously.
 // Called directly from WsProvider's onmessage handler.
 export function processWsMessage(raw: string) {
-  const data: Update = JSON.parse(raw);
-  if (!data) return;
-
-  const { topic, payload } = data;
-
-  if (topic === "camera_activity") {
-    applyCameraActivity(payload as string);
-  } else {
-    applyTopicUpdate(topic, payload);
-  }
-
-  if (wsMessageSubscribers.size > 0) {
-    wsMessageSubscribers.forEach((cb) =>
-      cb({
-        topic,
-        payload,
-        timestamp: Date.now(),
-        id: String(wsMessageIdCounter++),
-      }),
-    );
-  }
-}
-
-function applyTopicUpdate(topic: string, newVal: unknown) {
-  const oldVal = wsState[topic];
-  // camera_activity snapshots always re-notify: consumers reconcile local
-  // state that may have diverged from an unchanged snapshot
-  const isActivitySnapshot = topic.startsWith("camera_activity/");
-  // Fast path: === for primitives ("ON"/"OFF", numbers).
-  // Fall back to isEqual for objects/arrays.
-  const unchanged =
-    oldVal === newVal ||
-    (typeof newVal === "object" && newVal !== null && isEqual(oldVal, newVal));
-  if (unchanged && !isActivitySnapshot) return;
-
-  wsState[topic] = newVal;
-  // Snapshot the Set — a listener may trigger unmount that modifies it.
-  const listeners = wsTopicListeners.get(topic);
-  if (listeners) {
-    for (const l of Array.from(listeners)) l();
-  }
+  wsStore.apply(raw);
 }
 
 // Subscriptions
@@ -106,38 +52,17 @@ export function subscribeWsTopic(
   topic: string,
   listener: Listener,
 ): () => void {
-  let set = wsTopicListeners.get(topic);
-  if (!set) {
-    set = new Set();
-    wsTopicListeners.set(topic, set);
-  }
-  set.add(listener);
-  return () => {
-    set!.delete(listener);
-    if (set!.size === 0) wsTopicListeners.delete(topic);
-  };
+  return wsStore.subscribe(topic, listener);
 }
 
 export function getWsTopicValue(topic: string): unknown {
-  return wsState[topic];
+  return wsStore.get(topic);
 }
-
-// Feed message subscribers
-const wsMessageSubscribers = new Set<(msg: WsFeedMessage) => void>();
-let wsMessageIdCounter = 0;
-
-// Camera activity expansion
-//
-// Cache the last raw camera_activity JSON string so we can skip JSON.parse
-// and the entire expansion when nothing has changed. This avoids creating
-// fresh objects (which defeat Object.is and force expensive isEqual deep
-// traversals) on every flush — critical with many cameras.
-let lastCameraActivityPayload: string | null = null;
 
 // Make the next camera_activity snapshot fully apply even when byte-identical
 // to the previous one — local state may have diverged while no messages flowed
 export function invalidateCameraActivityCache() {
-  lastCameraActivityPayload = null;
+  wsStore.invalidateCameraActivity();
 }
 
 // Collapse same-task resync requests (one hook per camera card) into a
@@ -151,80 +76,6 @@ function requestCameraActivityResync(sendOnConnect: () => void) {
     invalidateCameraActivityCache();
     sendOnConnect();
   });
-}
-
-function applyCameraActivity(payload: string) {
-  // Fast path: if the raw JSON string is identical, nothing changed.
-  if (payload === lastCameraActivityPayload) return;
-  lastCameraActivityPayload = payload;
-
-  let activity: { [key: string]: Partial<FrigateCameraState> };
-
-  try {
-    activity = JSON.parse(payload);
-  } catch {
-    return;
-  }
-
-  if (Object.keys(activity).length === 0) return;
-
-  for (const [name, state] of Object.entries(activity)) {
-    applyTopicUpdate(`camera_activity/${name}`, state);
-
-    const cameraConfig = state?.config;
-    if (!cameraConfig) continue;
-
-    const {
-      record,
-      detect,
-      enabled,
-      snapshots,
-      audio,
-      audio_transcription,
-      notifications,
-      notifications_suspended,
-      autotracking,
-      alerts,
-      detections,
-      object_descriptions,
-      review_descriptions,
-    } = cameraConfig;
-
-    applyTopicUpdate(`${name}/recordings/state`, record ? "ON" : "OFF");
-    applyTopicUpdate(`${name}/enabled/state`, enabled ? "ON" : "OFF");
-    applyTopicUpdate(`${name}/detect/state`, detect ? "ON" : "OFF");
-    applyTopicUpdate(`${name}/snapshots/state`, snapshots ? "ON" : "OFF");
-    applyTopicUpdate(`${name}/audio/state`, audio ? "ON" : "OFF");
-    applyTopicUpdate(
-      `${name}/audio_transcription/state`,
-      audio_transcription ? "ON" : "OFF",
-    );
-    applyTopicUpdate(
-      `${name}/notifications/state`,
-      notifications ? "ON" : "OFF",
-    );
-    applyTopicUpdate(
-      `${name}/notifications/suspended`,
-      String(notifications_suspended ?? 0),
-    );
-    applyTopicUpdate(
-      `${name}/ptz_autotracker/state`,
-      autotracking ? "ON" : "OFF",
-    );
-    applyTopicUpdate(`${name}/review_alerts/state`, alerts ? "ON" : "OFF");
-    applyTopicUpdate(
-      `${name}/review_detections/state`,
-      detections ? "ON" : "OFF",
-    );
-    applyTopicUpdate(
-      `${name}/object_descriptions/state`,
-      object_descriptions ? "ON" : "OFF",
-    );
-    applyTopicUpdate(
-      `${name}/review_descriptions/state`,
-      review_descriptions ? "ON" : "OFF",
-    );
-  }
 }
 
 // Hooks
@@ -246,7 +97,7 @@ export function useWs(watchTopic: string, publishTopic: string) {
       (listener: Listener) => subscribeWsTopic(watchTopic, listener),
       [watchTopic],
     ),
-    useCallback(() => wsState[watchTopic], [watchTopic]),
+    useCallback(() => wsStore.get(watchTopic), [watchTopic]),
   );
 
   const sendJsonMessage = useWsUpdate();
@@ -877,10 +728,6 @@ export function useWsMessageSubscribe(callback: (msg: WsFeedMessage) => void) {
   callbackRef.current = callback;
 
   useEffect(() => {
-    const handler = (msg: WsFeedMessage) => callbackRef.current(msg);
-    wsMessageSubscribers.add(handler);
-    return () => {
-      wsMessageSubscribers.delete(handler);
-    };
+    return wsStore.subscribeFeed((msg) => callbackRef.current(msg));
   }, []);
 }

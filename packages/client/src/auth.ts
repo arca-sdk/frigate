@@ -1,0 +1,244 @@
+/**
+ * App sign-in: one password sign-in, then refresh tokens for as long as the
+ * app keeps being used.
+ *
+ * The server replaces the refresh token on every refresh, so refreshes must
+ * never overlap: two at once would leave the app holding a token the server
+ * has already replaced. AppAuth sends one at a time and shares the result.
+ */
+
+import type { AppToken } from "@frigate/contracts";
+import { defaultFetch, type FetchLike, serverPath } from "./server.ts";
+
+/** What an app keeps between launches, in secure storage. */
+export interface StoredSession {
+  sessionId: string;
+  user: string;
+  role: string;
+  refreshToken: string;
+  accessToken: string;
+  /** Milliseconds since the epoch. */
+  accessTokenExpiresAt: number;
+}
+
+/** Secure storage for one server's session, such as the device keychain. */
+export interface SessionStore {
+  load(): Promise<StoredSession | null>;
+  save(session: StoredSession): Promise<void>;
+  clear(): Promise<void>;
+}
+
+export type SignInFailure =
+  /** Wrong username or password. */
+  | "credentials"
+  /** Too many failed attempts from this address; wait and retry. */
+  | "rate_limited"
+  /** The server has sign-in turned off, so no sign-in is needed. */
+  | "auth_disabled"
+  | "server";
+
+export class SignInError extends Error {
+  constructor(
+    readonly reason: SignInFailure,
+    readonly status: number,
+  ) {
+    super(`Sign-in failed: ${reason} (HTTP ${status})`);
+    this.name = "SignInError";
+  }
+}
+
+/** The session ended on the server; the app has to sign in again. */
+export class SessionEndedError extends Error {
+  constructor() {
+    super("Signed out; sign in again");
+    this.name = "SessionEndedError";
+  }
+}
+
+export interface AppAuthOptions {
+  serverUrl: URL;
+  store: SessionStore;
+  fetch?: FetchLike;
+  now?: () => number;
+  /** Refresh this long before the access token expires. */
+  refreshMarginMs?: number;
+}
+
+type Listener = (session: StoredSession | null) => void;
+
+const DEFAULT_REFRESH_MARGIN_MS = 5 * 60 * 1000;
+
+function signInFailure(status: number): SignInFailure {
+  switch (status) {
+    case 401:
+      return "credentials";
+    case 404:
+      return "auth_disabled";
+    case 429:
+      return "rate_limited";
+    default:
+      return "server";
+  }
+}
+
+export class AppAuth {
+  private current: StoredSession | null = null;
+  private loaded = false;
+  private refreshing: Promise<StoredSession> | null = null;
+  private readonly listeners = new Set<Listener>();
+  private readonly fetchImpl: FetchLike;
+  private readonly now: () => number;
+  private readonly refreshMarginMs: number;
+
+  constructor(private readonly options: AppAuthOptions) {
+    this.fetchImpl = options.fetch ?? defaultFetch;
+    this.now = options.now ?? Date.now;
+    this.refreshMarginMs = options.refreshMarginMs ?? DEFAULT_REFRESH_MARGIN_MS;
+  }
+
+  get session(): StoredSession | null {
+    return this.current;
+  }
+
+  /** Read the saved session, if any. Safe to call more than once. */
+  async load(): Promise<StoredSession | null> {
+    if (!this.loaded) {
+      this.current = await this.options.store.load();
+      this.loaded = true;
+    }
+    return this.current;
+  }
+
+  onChange(listener: Listener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  async signIn(
+    user: string,
+    password: string,
+    deviceName: string,
+  ): Promise<StoredSession> {
+    const response = await this.post("api/auth/token", {
+      user,
+      password,
+      device_name: deviceName,
+    });
+    if (!response.ok) {
+      throw new SignInError(signInFailure(response.status), response.status);
+    }
+    return this.accept((await response.json()) as AppToken);
+  }
+
+  /** A valid access token, refreshed first when it is about to expire. */
+  async accessToken(): Promise<string> {
+    const session = await this.load();
+    if (session === null) {
+      throw new SessionEndedError();
+    }
+    if (session.accessTokenExpiresAt - this.refreshMarginMs > this.now()) {
+      return session.accessToken;
+    }
+    return (await this.refresh()).accessToken;
+  }
+
+  /**
+   * Trade the refresh token for new tokens now, for example after a request
+   * was refused because the user's role changed. Concurrent calls share one
+   * refresh.
+   */
+  refresh(): Promise<StoredSession> {
+    this.refreshing ??= this.doRefresh().finally(() => {
+      this.refreshing = null;
+    });
+    return this.refreshing;
+  }
+
+  /** Sign this app out on the server, then forget the session. */
+  async signOut(): Promise<void> {
+    const session = await this.load();
+    if (session === null) {
+      return;
+    }
+
+    try {
+      await this.fetchImpl(
+        new Request(
+          serverPath(this.options.serverUrl, `api/auth/sessions/${session.sessionId}`),
+          {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${session.accessToken}`,
+              "X-CSRF-TOKEN": "1",
+            },
+          },
+        ),
+      );
+    } catch {
+      // offline: the session expires on the server after 90 unused days,
+      // and the user can sign it out from Frigate's settings
+    }
+    await this.end();
+  }
+
+  private async doRefresh(): Promise<StoredSession> {
+    const session = await this.load();
+    if (session === null) {
+      throw new SessionEndedError();
+    }
+
+    const response = await this.post("api/auth/token/refresh", {
+      refresh_token: session.refreshToken,
+    });
+    if (response.status === 401 || response.status === 404) {
+      await this.end();
+      throw new SessionEndedError();
+    }
+    if (!response.ok) {
+      throw new Error(`Refreshing the session failed (HTTP ${response.status})`);
+    }
+    return this.accept((await response.json()) as AppToken);
+  }
+
+  private post(path: string, body: unknown): Promise<Response> {
+    return this.fetchImpl(
+      new Request(serverPath(this.options.serverUrl, path), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-TOKEN": "1",
+        },
+        body: JSON.stringify(body),
+      }),
+    );
+  }
+
+  private async accept(token: AppToken): Promise<StoredSession> {
+    const session: StoredSession = {
+      sessionId: token.session_id,
+      user: token.user,
+      role: token.role,
+      refreshToken: token.refresh_token,
+      accessToken: token.access_token,
+      accessTokenExpiresAt: this.now() + token.expires_in * 1000,
+    };
+    await this.options.store.save(session);
+    this.current = session;
+    this.loaded = true;
+    this.emit();
+    return session;
+  }
+
+  private async end(): Promise<void> {
+    await this.options.store.clear();
+    this.current = null;
+    this.loaded = true;
+    this.emit();
+  }
+
+  private emit() {
+    for (const listener of [...this.listeners]) {
+      listener(this.current);
+    }
+  }
+}

@@ -2,12 +2,13 @@ This is the Frigate frontend which connects to and provides a User Interface to 
 
 # Web Development
 
-## Installing Web Dependencies Via NPM
+## Installing Web Dependencies
 
-Within `/web`, run:
+The web app is part of a pnpm workspace with the shared packages in `/packages`.
+From the repository root, run:
 
 ```bash
-npm install
+pnpm install
 ```
 
 ## Running development frontend
@@ -15,7 +16,7 @@ npm install
 Within `/web`, run:
 
 ```bash
-PROXY_HOST=<ip_address:port> npm run dev
+PROXY_HOST=<ip_address:port> pnpm run dev
 ```
 
 The Proxy Host can point to your existing Frigate instance. Otherwise defaults to `localhost:5000` if running Frigate on the same machine.

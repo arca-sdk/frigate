@@ -248,38 +248,42 @@ python3 generate_api_auth_spec.py --check
 
 ### Frontend (from web/ directory)
 
+The web app is part of a pnpm workspace (root `pnpm-workspace.yaml`) with the
+shared packages in `packages/`. Install from the repository root with
+`pnpm install`; never use npm, which would ignore the workspace and its lockfile.
+
 ```bash
 # Start dev server (AI agents should never run this directly unless asked)
-npm run dev
+pnpm run dev
 
 # Build for production
-npm run build
+pnpm run build
 
 # Run linter
-npm run lint
+pnpm run lint
 
 # Fix linting issues
-npm run lint:fix
+pnpm run lint:fix
 
 # Format code
-npm run prettier:write
+pnpm run prettier:write
 
 # E2E: first-time setup
-npm install
-npx playwright install chromium
+pnpm install
+pnpm exec playwright install chromium
 
 # E2E: build the app and run all tests
-npm run e2e:build && npm run e2e
+pnpm run e2e:build && pnpm run e2e
 
 # E2E: interactive UI for debugging
-npm run e2e:ui
+pnpm run e2e:ui
 
 # E2E: run a specific spec
-npx playwright test --config e2e/playwright.config.ts e2e/specs/live.spec.ts
+pnpm exec playwright test --config e2e/playwright.config.ts e2e/specs/live.spec.ts
 
 # E2E: filter by name, or run only desktop/mobile
-npx playwright test --config e2e/playwright.config.ts --grep="severity tab"
-npx playwright test --config e2e/playwright.config.ts --project=desktop
+pnpm exec playwright test --config e2e/playwright.config.ts --grep="severity tab"
+pnpm exec playwright test --config e2e/playwright.config.ts --project=desktop
 
 # E2E: regenerate mock data after backend model changes (from repo root)
 PYTHONPATH=. python3 web/e2e/fixtures/mock-data/generate-mock-data.py
@@ -293,8 +297,24 @@ python3 generate_config_translations.py
 # Extract i18n keys from source into the locale files after adding
 # new t() calls. Use the :ci variant to verify the locale files are
 # in sync with source (fails if extraction would change anything).
-npm run i18n:extract
-npm run i18n:extract:ci
+pnpm run i18n:extract
+pnpm run i18n:extract:ci
+```
+
+### Shared packages and API contracts (from repo root)
+
+```bash
+# Regenerate the TypeScript contracts after the API or the config models
+# change. The first two commands run in the Python environment; the last
+# turns their output into packages/contracts/src/generated. NEVER edit the
+# generated files by hand. CI fails if any of them is stale.
+python3 generate_api_auth_spec.py
+python3 generate_client_schemas.py
+pnpm contracts:generate
+
+# Type check and test the shared packages
+pnpm --filter "./packages/*" run typecheck
+pnpm --filter "./packages/*" run test
 ```
 
 ### Docker Development
@@ -419,6 +439,19 @@ except ValueError:
 ## WebSocket Broadcasts
 
 Outbound WebSocket broadcasts go through a per-recipient classifier in `frigate/comms/ws.py` that enforces camera-level access. **The classifier is fail-closed: any topic it doesn't recognize is dropped for every client.** New outbound topics must be classified there or they'll silently disappear.
+
+## Apps and the API
+
+The backend serves an API; each app builds its own UI on it. The web app is still served by Frigate for browsers, but it reaches the backend only through the API, like the other apps.
+
+- `packages/contracts` (`@frigate/contracts`): TypeScript types generated from the OpenAPI spec and the config schema. Every app imports API types from here instead of declaring its own.
+- `packages/client` (`@frigate/client`): connecting to a server without any UI framework: server info and version checks, app sign-in with refresh tokens, typed API calls, media URLs, and the websocket topic store. Shared by the web and mobile apps.
+
+Rules for API changes:
+
+- **Response models must match what the endpoint returns.** Handlers that return `JSONResponse` skip FastAPI's validation, so a wrong `response_model` silently becomes a wrong type in every app. Add endpoints that apps use to `frigate/test/http_api/test_http_response_contracts.py`, which validates real responses strictly.
+- **API version.** `API_VERSION` in `frigate/const.py` is the API version the server speaks, and `API_MIN_VERSION` the oldest it still serves. Bump `API_VERSION` when an app built against the old API couldn't use the new one. Apps check the range at `/api/info` before signing in.
+- **App sign-in.** Browsers use the login cookie. Apps sign in at `/api/auth/token` and refresh at `/api/auth/token/refresh`. Access tokens carry the session id (`sid`), and `/auth` rejects them once the app session is removed (see `frigate/api/app_session_store.py`).
 
 ## Rust Extension
 

@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { AppAuth, SessionEndedError, SignInError, type StoredSession } from "./auth.ts";
+import { FakeFrigate, MemoryStore, SERVER_URL } from "./test/fakeServer.ts";
+
+function setup() {
+  const server = new FakeFrigate();
+  const store = new MemoryStore();
+  let now = 1_000_000;
+  const auth = new AppAuth({
+    serverUrl: SERVER_URL,
+    store,
+    fetch: server.fetch,
+    now: () => now,
+  });
+  return {
+    server,
+    store,
+    auth,
+    advance: (ms: number) => {
+      now += ms;
+    },
+  };
+}
+
+describe("AppAuth", () => {
+  it("signs in and keeps the session", async () => {
+    const { auth, store, server } = setup();
+
+    const session = await auth.signIn("bob", server.password, "Pixel 9");
+
+    expect(session).toMatchObject({ user: "bob", role: "viewer", accessToken: "access-2" });
+    expect(store.value).toEqual(session);
+    const body = await server.requests[0]!.json();
+    expect(body).toEqual({ user: "bob", password: server.password, device_name: "Pixel 9" });
+  });
+
+  it.each([
+    [401, "credentials"],
+    [429, "rate_limited"],
+    [404, "auth_disabled"],
+    [500, "server"],
+  ] as const)("reports HTTP %i at sign-in as %s", async (status, reason) => {
+    const { auth, server } = setup();
+    server.signInStatus = status;
+
+    const error = await auth.signIn("bob", "pw", "Pixel").catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(SignInError);
+    expect((error as SignInError).reason).toBe(reason);
+  });
+
+  it("reuses a fresh access token without refreshing", async () => {
+    const { auth, server } = setup();
+    await auth.signIn("bob", server.password, "Pixel");
+
+    await expect(auth.accessToken()).resolves.toBe("access-2");
+    expect(server.refreshCount).toBe(0);
+  });
+
+  it("refreshes once for concurrent callers when the token is about to expire", async () => {
+    const { auth, server, advance } = setup();
+    await auth.signIn("bob", server.password, "Pixel");
+    advance(56 * 60 * 1000);
+
+    const tokens = await Promise.all([auth.accessToken(), auth.accessToken(), auth.refresh()]);
+
+    expect(server.refreshCount).toBe(1);
+    expect(new Set(tokens.map((t) => (typeof t === "string" ? t : t.accessToken)))).toEqual(
+      new Set(["access-3"]),
+    );
+  });
+
+  it("ends the session when the server refuses the refresh token", async () => {
+    const { auth, server, store } = setup();
+    await auth.signIn("bob", server.password, "Pixel");
+    server.sessions.clear();
+    const changes: (StoredSession | null)[] = [];
+    auth.onChange((session) => changes.push(session));
+
+    await expect(auth.refresh()).rejects.toThrow(SessionEndedError);
+    expect(store.value).toBeNull();
+    expect(changes).toEqual([null]);
+    await expect(auth.accessToken()).rejects.toThrow(SessionEndedError);
+  });
+
+  it("keeps the session when a refresh fails for lack of network", async () => {
+    const { auth, server, store } = setup();
+    await auth.signIn("bob", server.password, "Pixel");
+    server.online = false;
+
+    await expect(auth.refresh()).rejects.toThrow(TypeError);
+    expect(store.value).not.toBeNull();
+  });
+
+  it("restores a saved session on launch", async () => {
+    const { auth: first, server, store } = setup();
+    await first.signIn("bob", server.password, "Pixel");
+
+    const relaunched = new AppAuth({ serverUrl: SERVER_URL, store, fetch: server.fetch });
+
+    await expect(relaunched.load()).resolves.toMatchObject({ user: "bob" });
+  });
+
+  it("signs out on the server and forgets the session", async () => {
+    const { auth, server, store } = setup();
+    const session = await auth.signIn("bob", server.password, "Pixel");
+
+    await auth.signOut();
+
+    const request = server.requests.at(-1)!;
+    expect(request.method).toBe("DELETE");
+    expect(new URL(request.url).pathname).toBe(`/api/auth/sessions/${session.sessionId}`);
+    expect(request.headers.get("Authorization")).toBe(`Bearer ${session.accessToken}`);
+    expect(server.sessions.size).toBe(0);
+    expect(store.value).toBeNull();
+  });
+
+  it("forgets the session when signing out offline", async () => {
+    const { auth, server, store } = setup();
+    await auth.signIn("bob", server.password, "Pixel");
+    server.online = false;
+
+    await auth.signOut();
+
+    expect(store.value).toBeNull();
+  });
+});

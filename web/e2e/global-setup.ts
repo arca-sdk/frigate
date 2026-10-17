@@ -3,5 +3,5 @@ import path from "path";
 
 export default function globalSetup() {
   const webDir = path.resolve(__dirname, "..");
-  execSync("npm run e2e:build", { cwd: webDir, stdio: "inherit" });
+  execSync("pnpm run e2e:build", { cwd: webDir, stdio: "inherit" });
 }
