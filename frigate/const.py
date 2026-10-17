@@ -198,6 +198,12 @@ AUTOTRACKING_ZOOM_EDGE_THRESHOLD = 0.05
 JWT_SECRET_ENV_VAR = "FRIGATE_JWT_SECRET"
 PASSWORD_HASH_ALGORITHM = "pbkdf2_sha256"
 
+# API compatibility for apps that bring their own UI. Bump API_VERSION when
+# the API changes in a way an older app can't use, and raise
+# API_MIN_VERSION when the server stops serving apps built for older versions.
+API_VERSION = 1
+API_MIN_VERSION = 1
+
 # Queues
 
 FAST_QUEUE_TIMEOUT = 0.00001  # seconds

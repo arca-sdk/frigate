@@ -172,6 +172,22 @@ class User(Model):
         return [cam for cam in allowed if cam in all_camera_names]
 
 
+class AppSession(Model):
+    """A signed-in app, such as the mobile app, holding a refresh token."""
+
+    id = CharField(null=False, primary_key=True, max_length=32)
+    username = CharField(index=True, max_length=30)
+    # shown to the user when listing their signed-in apps
+    name = CharField(max_length=100)
+    # SHA-256 digests; the tokens themselves are never stored
+    refresh_token_hash = CharField(max_length=64)
+    # the token the current one replaced, accepted briefly after rotation
+    previous_refresh_token_hash = CharField(max_length=64, null=True)
+    rotated_at = DateTimeField(null=True)
+    created_at = DateTimeField()
+    last_used_at = DateTimeField()
+
+
 class Trigger(Model):
     camera = CharField(max_length=20)
     name = CharField()

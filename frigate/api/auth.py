@@ -20,6 +20,7 @@ from joserfc import jwt
 from peewee import DoesNotExist
 from slowapi import Limiter
 
+from frigate.api.app_session_store import app_sessions
 from frigate.api.defs.request.app_body import (
     AppPostLoginBody,
     AppPostUsersBody,
@@ -67,13 +68,18 @@ def require_admin_by_default():
         # Public auth endpoints (allow_public)
         "/auth",
         "/auth/first_time_login",
+        "/auth/token",
+        "/auth/token/refresh",
         "/login",
         "/logout",
+        # App sessions (allow_any_authenticated, owner or admin checked inside)
+        "/auth/sessions",
         # Authenticated user endpoints (allow_any_authenticated)
         "/profile",
         "/profiles",
         # Public info endpoints (allow_public)
         "/",
+        "/info",
         "/version",
         "/config/schema.json",
         # Authenticated user endpoints (allow_any_authenticated)
@@ -111,6 +117,7 @@ def require_admin_by_default():
         "/export/",  # /export/{camera}/start/..., /export/{id}/rename, /export/{id}
         "/go2rtc/streams/",  # /go2rtc/streams/{camera}
         "/users/",  # /users/{username}/password (has own auth)
+        "/auth/sessions/",  # /auth/sessions/{session_id} (owner or admin)
         "/preview/",  # /preview/{file}/thumbnail.jpg
         "/cases/",  # /cases/{case_id}
         "/exports/",  # /exports/{export_id}
@@ -464,12 +471,13 @@ def validate_password_strength(password: str) -> tuple[bool, str | None]:
     return True, None
 
 
-def create_encoded_jwt(user, role, expiration, secret):
-    return jwt.encode(
-        {"alg": "HS256"},
-        {"sub": user, "role": role, "exp": expiration, "iat": int(time.time())},
-        secret,
-    )
+def create_encoded_jwt(user, role, expiration, secret, session_id=None):
+    claims = {"sub": user, "role": role, "exp": expiration, "iat": int(time.time())}
+    # tokens issued to apps name their session, so signing out an app or
+    # changing its user's role takes effect before the token expires
+    if session_id is not None:
+        claims["sid"] = session_id
+    return jwt.encode({"alg": "HS256"}, claims, secret)
 
 
 def set_jwt_cookie(response: Response, cookie_name, encoded_jwt, max_age, secure):
@@ -810,8 +818,21 @@ def auth(request: Request):
             logger.debug("jwt token expired")
             return fail_response
 
-        # if the jwt cookie is expiring soon
-        if jwt_source == "cookie" and expiration - JWT_REFRESH <= current_time:
+        session_id = token.claims.get("sid")
+        if session_id is not None:
+            session = app_sessions.active(str(session_id), set(auth_config.roles))
+            # a changed role sends the app to refresh, which issues the new one
+            if session is None or session.username != user or session.role != role:
+                logger.debug("app session %s was signed out or changed", session_id)
+                return fail_response
+
+        # if the jwt cookie is expiring soon. App tokens are never extended
+        # this way; apps refresh through their session instead.
+        if (
+            jwt_source == "cookie"
+            and session_id is None
+            and expiration - JWT_REFRESH <= current_time
+        ):
             logger.debug("jwt token expiring soon, refreshing cookie")
 
             # Check if password has been changed since token was issued
@@ -1048,6 +1069,7 @@ def delete_user(request: Request, username: str):
         )
 
     User.delete_by_id(username)
+    app_sessions.remove_for_user(username)
     request.app.config_publisher.publisher.publish("config/auth", None)
     return JSONResponse(content={"success": True})
 
@@ -1056,7 +1078,7 @@ def delete_user(request: Request, username: str):
     "/users/{username}/password",
     dependencies=[Depends(allow_any_authenticated())],
     summary="Update user password",
-    description="Updates a user's password. Users can only change their own password unless they have admin role. Requires the current password to verify identity for non-admin users. Password must be at least 12 characters long. If user changes their own password, a new JWT cookie is automatically issued.",
+    description="Updates a user's password. Users can only change their own password unless they have admin role. Requires the current password to verify identity for non-admin users. Password must be at least 12 characters long. If user changes their own password, a new JWT cookie is automatically issued. Every app signed in to the account is signed out.",
 )
 @limiter.limit(limit_value=rateLimiter.get_limit)
 async def update_password(
@@ -1116,6 +1138,9 @@ async def update_password(
         }
     ).where(User.username == username).execute()
 
+    # a new password signs every app out, including one that made this change
+    app_sessions.remove_for_user(username)
+
     response = JSONResponse(content={"success": True})
 
     # If user changed their own password, issue a new JWT to keep them logged in
@@ -1174,6 +1199,7 @@ async def update_role(
         )
 
     User.set_by_id(username, {User.role: body.role})
+    app_sessions.forget_cached()
     request.app.config_publisher.publisher.publish("config/auth", None)
     return JSONResponse(content={"success": True})
 

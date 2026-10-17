@@ -228,7 +228,7 @@ paths:
       description: |-
         **Access:** Any authenticated user.
 
-        Updates a user's password. Users can only change their own password unless they have admin role. Requires the current password to verify identity for non-admin users. Password must be at least 12 characters long. If user changes their own password, a new JWT cookie is automatically issued.
+        Updates a user's password. Users can only change their own password unless they have admin role. Requires the current password to verify identity for non-admin users. Password must be at least 12 characters long. If user changes their own password, a new JWT cookie is automatically issued. Every app signed in to the account is signed out.
       operationId: update_password_users__username__password_put
       parameters:
         - name: username
@@ -296,6 +296,134 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+  /auth/token:
+    post:
+      tags:
+        - Auth
+      summary: Sign in an app
+      description: |-
+        **Access:** Public — no authentication required.
+
+        Signs in an app with a username and password and starts a session for it. Returns a short-lived access token to send as `Authorization: Bearer <token>`, and a refresh token for `/auth/token/refresh`. Store the refresh token securely; it keeps the app signed in until it is unused for 90 days, the session is removed, or the user's password changes.
+      operationId: app_sign_in_auth_token_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppTokenPasswordBody'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppTokenResponse'
+        '401':
+          description: Wrong username or password
+        '404':
+          description: Authentication is disabled
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security: []
+      x-required-role: public
+  /auth/token/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Refresh an app's access token
+      description: |-
+        **Access:** Public — no authentication required.
+
+        Trades a refresh token for a new access token and a new refresh token, which replaces the old one. Send one refresh at a time: a replaced refresh token is accepted again only for a minute, and after that using it signs the app out.
+      operationId: app_refresh_auth_token_refresh_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppTokenRefreshBody'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppTokenResponse'
+        '401':
+          description: The app has to sign in again
+        '404':
+          description: Authentication is disabled
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security: []
+      x-required-role: public
+  /auth/sessions:
+    get:
+      tags:
+        - Auth
+      summary: List signed-in apps
+      description: |-
+        **Access:** Any authenticated user.
+
+        Lists the apps signed in to the current user's account.
+      operationId: list_app_sessions_auth_sessions_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AppSessionResponse'
+                title: Response List App Sessions Auth Sessions Get
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
+  /auth/sessions/{session_id}:
+    delete:
+      tags:
+        - Auth
+      summary: Sign out an app
+      description: |-
+        **Access:** Any authenticated user.
+
+        Signs out a signed-in app. Its tokens stop working at once. Users can sign out their own apps; admins can sign out anyone's.
+      operationId: remove_app_session_auth_sessions__session_id__delete
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Session Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericResponse'
+        '404':
+          description: No such app session
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateUserAuth: []
+      x-required-role: any
   /go2rtc/streams:
     get:
       tags:
@@ -2476,6 +2604,25 @@ paths:
       security: []
       x-required-role: public
       description: '**Access:** Public — no authentication required.'
+  /info:
+    get:
+      tags:
+        - App
+      summary: Server info for apps
+      description: |-
+        **Access:** Public — no authentication required.
+
+        What an app needs before signing in: the API version range this server supports, and whether it requires sign-in. An app should refuse to connect when its own API version is outside `api_min_version`..`api_version`.
+      operationId: server_info_info_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServerInfoResponse'
+      security: []
+      x-required-role: public
   /stats:
     get:
       tags:
@@ -8017,6 +8164,99 @@ components:
       required:
         - role
       title: AppPutRoleBody
+    AppSessionResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+        name:
+          type: string
+          title: Name
+        created_at:
+          type: number
+          title: Created At
+          description: Unix time the app signed in
+        last_used_at:
+          type: number
+          title: Last Used At
+          description: Unix time the app last refreshed its access token
+        current:
+          type: boolean
+          title: Current
+          description: Whether this request came from this app
+      type: object
+      required:
+        - id
+        - name
+        - created_at
+        - last_used_at
+        - current
+      title: AppSessionResponse
+    AppTokenPasswordBody:
+      properties:
+        user:
+          type: string
+          title: User
+        password:
+          type: string
+          title: Password
+        device_name:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Device Name
+          description: Name of the device, shown when listing signed-in apps
+      type: object
+      required:
+        - user
+        - password
+        - device_name
+      title: AppTokenPasswordBody
+    AppTokenRefreshBody:
+      properties:
+        refresh_token:
+          type: string
+          title: Refresh Token
+      type: object
+      required:
+        - refresh_token
+      title: AppTokenRefreshBody
+    AppTokenResponse:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+        token_type:
+          type: string
+          const: Bearer
+          title: Token Type
+          default: Bearer
+        expires_in:
+          type: integer
+          title: Expires In
+          description: Seconds until the access token expires
+        refresh_token:
+          type: string
+          title: Refresh Token
+          description: Trade for a new access token; each trade replaces it
+        session_id:
+          type: string
+          title: Session Id
+        user:
+          type: string
+          title: User
+        role:
+          type: string
+          title: Role
+      type: object
+      required:
+        - access_token
+        - expires_in
+        - refresh_token
+        - session_id
+        - user
+        - role
+      title: AppTokenResponse
     AudioTranscriptionBody:
       properties:
         event_id:
@@ -9662,6 +9902,26 @@ components:
         - last24Hours
         - root
       title: ReviewSummaryResponse
+    ServerInfoResponse:
+      properties:
+        api_version:
+          type: integer
+          title: Api Version
+          description: Version of the API this server speaks
+        api_min_version:
+          type: integer
+          title: Api Min Version
+          description: Oldest API version an app may use with this server
+        auth_enabled:
+          type: boolean
+          title: Auth Enabled
+          description: Whether apps must sign in
+      type: object
+      required:
+        - api_version
+        - api_min_version
+        - auth_enabled
+      title: ServerInfoResponse
     SeverityEnum:
       type: string
       enum:

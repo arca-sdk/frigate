@@ -49,6 +49,7 @@ from ruamel.yaml.scalarstring import LiteralScalarString
 
 from frigate.api import app as main_app
 from frigate.api import (
+    app_auth,
     auth,
     camera,
     chat,
@@ -140,6 +141,7 @@ ACCESS_NOTES = {
 # Mirrors the router set wired up in frigate.api.fastapi_app.
 ROUTERS = [
     auth.router,
+    app_auth.router,
     camera.router,
     chat.router,
     classification.router,
