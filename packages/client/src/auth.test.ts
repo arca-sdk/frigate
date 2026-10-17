@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { AppAuth, SessionEndedError, SignInError, type StoredSession } from "./auth.ts";
+import {
+  AppAuth,
+  SessionEndedError,
+  SignInError,
+  type StoredSession,
+} from "./auth.ts";
 import { FakeFrigate, MemoryStore, SERVER_URL } from "./test/fakeServer.ts";
 
 function setup() {
@@ -28,10 +33,18 @@ describe("AppAuth", () => {
 
     const session = await auth.signIn("bob", server.password, "Pixel 9");
 
-    expect(session).toMatchObject({ user: "bob", role: "viewer", accessToken: "access-2" });
+    expect(session).toMatchObject({
+      user: "bob",
+      role: "viewer",
+      accessToken: "access-2",
+    });
     expect(store.value).toEqual(session);
     const body = await server.requests[0]!.json();
-    expect(body).toEqual({ user: "bob", password: server.password, device_name: "Pixel 9" });
+    expect(body).toEqual({
+      user: "bob",
+      password: server.password,
+      device_name: "Pixel 9",
+    });
   });
 
   it.each([
@@ -43,7 +56,9 @@ describe("AppAuth", () => {
     const { auth, server } = setup();
     server.signInStatus = status;
 
-    const error = await auth.signIn("bob", "pw", "Pixel").catch((e: unknown) => e);
+    const error = await auth
+      .signIn("bob", "pw", "Pixel")
+      .catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(SignInError);
     expect((error as SignInError).reason).toBe(reason);
@@ -62,12 +77,16 @@ describe("AppAuth", () => {
     await auth.signIn("bob", server.password, "Pixel");
     advance(56 * 60 * 1000);
 
-    const tokens = await Promise.all([auth.accessToken(), auth.accessToken(), auth.refresh()]);
+    const tokens = await Promise.all([
+      auth.accessToken(),
+      auth.accessToken(),
+      auth.refresh(),
+    ]);
 
     expect(server.refreshCount).toBe(1);
-    expect(new Set(tokens.map((t) => (typeof t === "string" ? t : t.accessToken)))).toEqual(
-      new Set(["access-3"]),
-    );
+    expect(
+      new Set(tokens.map((t) => (typeof t === "string" ? t : t.accessToken))),
+    ).toEqual(new Set(["access-3"]));
   });
 
   it("ends the session when the server refuses the refresh token", async () => {
@@ -96,7 +115,11 @@ describe("AppAuth", () => {
     const { auth: first, server, store } = setup();
     await first.signIn("bob", server.password, "Pixel");
 
-    const relaunched = new AppAuth({ serverUrl: SERVER_URL, store, fetch: server.fetch });
+    const relaunched = new AppAuth({
+      serverUrl: SERVER_URL,
+      store,
+      fetch: server.fetch,
+    });
 
     await expect(relaunched.load()).resolves.toMatchObject({ user: "bob" });
   });
@@ -109,8 +132,12 @@ describe("AppAuth", () => {
 
     const request = server.requests.at(-1)!;
     expect(request.method).toBe("DELETE");
-    expect(new URL(request.url).pathname).toBe(`/api/auth/sessions/${session.sessionId}`);
-    expect(request.headers.get("Authorization")).toBe(`Bearer ${session.accessToken}`);
+    expect(new URL(request.url).pathname).toBe(
+      `/api/auth/sessions/${session.sessionId}`,
+    );
+    expect(request.headers.get("Authorization")).toBe(
+      `Bearer ${session.accessToken}`,
+    );
     expect(server.sessions.size).toBe(0);
     expect(store.value).toBeNull();
   });

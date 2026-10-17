@@ -17,7 +17,10 @@ export class InvalidServerUrlError extends Error {
 
 /** The server didn't answer, so it may be offline or the address is wrong. */
 export class ServerUnreachableError extends Error {
-  constructor(readonly url: string, options?: ErrorOptions) {
+  constructor(
+    readonly url: string,
+    options?: ErrorOptions,
+  ) {
     super(`Could not reach ${url}`, options);
     this.name = "ServerUnreachableError";
   }
@@ -25,7 +28,10 @@ export class ServerUnreachableError extends Error {
 
 /** Something answered, but not a Frigate that apps can connect to. */
 export class NotFrigateError extends Error {
-  constructor(readonly url: string, readonly status: number) {
+  constructor(
+    readonly url: string,
+    readonly status: number,
+  ) {
     super(`${url} did not answer like a Frigate server (HTTP ${status})`);
     this.name = "NotFrigateError";
   }
@@ -50,7 +56,10 @@ export function normalizeServerUrl(input: string): URL {
   } catch {
     throw new InvalidServerUrlError(input);
   }
-  if ((url.protocol !== "https:" && url.protocol !== "http:") || !url.hostname) {
+  if (
+    (url.protocol !== "https:" && url.protocol !== "http:") ||
+    !url.hostname
+  ) {
     throw new InvalidServerUrlError(input);
   }
 
@@ -102,7 +111,9 @@ export async function fetchServerInfo(
     return null;
   }
 
-  const body: unknown = response.ok ? await response.json().catch(() => null) : null;
+  const body: unknown = response.ok
+    ? await response.json().catch(() => null)
+    : null;
   if (!isServerInfo(body)) {
     throw new NotFrigateError(serverUrl.toString(), response.status);
   }

@@ -12,9 +12,15 @@ import { FakeFrigate, SERVER_URL } from "./test/fakeServer.ts";
 describe("normalizeServerUrl", () => {
   it.each([
     ["frigate.local:8971", "https://frigate.local:8971/"],
-    ["  https://k3m9.example-tunnels.net  ", "https://k3m9.example-tunnels.net/"],
+    [
+      "  https://k3m9.example-tunnels.net  ",
+      "https://k3m9.example-tunnels.net/",
+    ],
     ["http://192.168.1.20:5000/api/", "http://192.168.1.20:5000/"],
-    ["https://frigate.tail1234.ts.net/review?id=1#x", "https://frigate.tail1234.ts.net/review/"],
+    [
+      "https://frigate.tail1234.ts.net/review?id=1#x",
+      "https://frigate.tail1234.ts.net/review/",
+    ],
     ["https://home.example/frigate", "https://home.example/frigate/"],
     ["https://user:secret@home.example/", "https://home.example/"],
   ])("%s becomes %s", (input, expected) => {
@@ -50,12 +56,15 @@ describe("fetchServerInfo", () => {
   it("tells an unreachable server from something that isn't Frigate", async () => {
     const offline = new FakeFrigate();
     offline.online = false;
-    const webPage = async () => new Response("<html>hello</html>", { status: 200 });
+    const webPage = async () =>
+      new Response("<html>hello</html>", { status: 200 });
 
     await expect(fetchServerInfo(SERVER_URL, offline.fetch)).rejects.toThrow(
       ServerUnreachableError,
     );
-    await expect(fetchServerInfo(SERVER_URL, webPage)).rejects.toThrow(NotFrigateError);
+    await expect(fetchServerInfo(SERVER_URL, webPage)).rejects.toThrow(
+      NotFrigateError,
+    );
   });
 });
 
@@ -75,10 +84,16 @@ describe("checkCompatibility", () => {
       compatible: false,
       update: "server",
     });
-    expect(checkCompatibility(null, 1)).toEqual({ compatible: false, update: "server" });
+    expect(checkCompatibility(null, 1)).toEqual({
+      compatible: false,
+      update: "server",
+    });
   });
 
   it("asks for an app update when the server dropped its version", () => {
-    expect(checkCompatibility(info(4, 3), 2)).toEqual({ compatible: false, update: "app" });
+    expect(checkCompatibility(info(4, 3), 2)).toEqual({
+      compatible: false,
+      update: "app",
+    });
   });
 });

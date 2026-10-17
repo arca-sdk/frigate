@@ -25,7 +25,9 @@ const banner = (source: string) =>
 
 async function generateApi(): Promise<{ api: string; version: number }> {
   const spec = await readFile(specUrl, "utf8");
-  const version = Number(/^info:\n(?:\s+.*\n)*?\s+version: '?(\d+)'?$/m.exec(spec)?.[1]);
+  const version = Number(
+    /^info:\n(?:\s+.*\n)*?\s+version: '?(\d+)'?$/m.exec(spec)?.[1],
+  );
   if (!Number.isInteger(version)) {
     throw new Error("frigate-api.yaml has no integer info.version");
   }
@@ -77,7 +79,9 @@ function dropFieldTitles(node: unknown, isDefinition = false): unknown {
 }
 
 async function generateConfig(): Promise<string> {
-  const schema = JSON.parse(await readFile(configSchemaUrl, "utf8")) as JSONSchema;
+  const schema = JSON.parse(
+    await readFile(configSchemaUrl, "utf8"),
+  ) as JSONSchema;
   const prepared = dropFieldTitles(schema, true) as JSONSchema;
   prepared.title = "FrigateConfig";
 

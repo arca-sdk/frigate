@@ -25,7 +25,8 @@ export type GenericResponse = Schemas["GenericResponse"];
 export type ReviewSeverity = Schemas["SeverityEnum"];
 export type ReviewData = Schemas["ReviewData"];
 export type ReviewSegment = Schemas["ReviewSegmentResponse"];
-export type ReviewSegmentWithStatus = Schemas["ReviewSegmentWithStatusResponse"];
+export type ReviewSegmentWithStatus =
+  Schemas["ReviewSegmentWithStatusResponse"];
 
 /** A camera as /config returns it, with the commands Frigate runs for it. */
 export type CameraConfigResponse = CameraConfig & {

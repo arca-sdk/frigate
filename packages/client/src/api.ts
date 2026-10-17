@@ -24,7 +24,10 @@ export interface ApiOptions {
  * token was revoked or the user's role changed, so it refreshes once and
  * retries; if the session itself is gone, the refresh throws SessionEndedError.
  */
-export function authorizedFetch(auth: AppAuth | null, fetchImpl: FetchLike): FetchLike {
+export function authorizedFetch(
+  auth: AppAuth | null,
+  fetchImpl: FetchLike,
+): FetchLike {
   return async (request) => {
     // Frigate refuses state-changing requests that carry an Origin without it
     request.headers.set("X-CSRF-TOKEN", "1");

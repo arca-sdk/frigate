@@ -59,7 +59,9 @@ describe("socketUrl", () => {
     expect(socketUrl(new URL("https://home.example/frigate/"))).toBe(
       "wss://home.example/frigate/ws",
     );
-    expect(socketUrl(new URL("http://10.0.0.2:5000/"))).toBe("ws://10.0.0.2:5000/ws");
+    expect(socketUrl(new URL("http://10.0.0.2:5000/"))).toBe(
+      "ws://10.0.0.2:5000/ws",
+    );
   });
 });
 

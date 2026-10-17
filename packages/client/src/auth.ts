@@ -164,7 +164,10 @@ export class AppAuth {
     try {
       await this.fetchImpl(
         new Request(
-          serverPath(this.options.serverUrl, `api/auth/sessions/${session.sessionId}`),
+          serverPath(
+            this.options.serverUrl,
+            `api/auth/sessions/${session.sessionId}`,
+          ),
           {
             method: "DELETE",
             headers: {
@@ -195,7 +198,9 @@ export class AppAuth {
       throw new SessionEndedError();
     }
     if (!response.ok) {
-      throw new Error(`Refreshing the session failed (HTTP ${response.status})`);
+      throw new Error(
+        `Refreshing the session failed (HTTP ${response.status})`,
+      );
     }
     return this.accept((await response.json()) as AppToken);
   }

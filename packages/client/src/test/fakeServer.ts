@@ -16,7 +16,11 @@ interface Session {
 }
 
 export class FakeFrigate {
-  info: ServerInfo | null = { api_version: 1, api_min_version: 1, auth_enabled: true };
+  info: ServerInfo | null = {
+    api_version: 1,
+    api_min_version: 1,
+    auth_enabled: true,
+  };
   password = "correct horse";
   role = "viewer";
   /** Status to answer sign-in with, instead of checking the password. */
@@ -37,7 +41,9 @@ export class FakeFrigate {
 
     const path = new URL(request.url).pathname;
     if (path === "/api/info") {
-      return this.info === null ? new Response("", { status: 404 }) : json(this.info);
+      return this.info === null
+        ? new Response("", { status: 404 })
+        : json(this.info);
     }
     if (path === "/api/auth/token" && request.method === "POST") {
       return this.signIn((await request.json()) as Record<string, string>);
@@ -50,7 +56,9 @@ export class FakeFrigate {
       this.sessions.delete(sessionPath[1]!);
       return json({ success: true, message: "Signed out" });
     }
-    return this.authorized(request) ? json({ path }) : new Response("", { status: 401 });
+    return this.authorized(request)
+      ? json({ path })
+      : new Response("", { status: 401 });
   };
 
   private authorized(request: Request): boolean {

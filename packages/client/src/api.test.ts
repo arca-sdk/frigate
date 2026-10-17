@@ -5,7 +5,11 @@ import { FakeFrigate, MemoryStore, SERVER_URL } from "./test/fakeServer.ts";
 
 async function signedIn() {
   const server = new FakeFrigate();
-  const auth = new AppAuth({ serverUrl: SERVER_URL, store: new MemoryStore(), fetch: server.fetch });
+  const auth = new AppAuth({
+    serverUrl: SERVER_URL,
+    store: new MemoryStore(),
+    fetch: server.fetch,
+  });
   await auth.signIn("bob", server.password, "Pixel");
   const api = createApi({ serverUrl: SERVER_URL, auth, fetch: server.fetch });
   return { server, auth, api };
@@ -48,7 +52,11 @@ describe("createApi", () => {
 
   it("sends no token to a server with sign-in turned off", async () => {
     const server = new FakeFrigate();
-    const api = createApi({ serverUrl: SERVER_URL, auth: null, fetch: server.fetch });
+    const api = createApi({
+      serverUrl: SERVER_URL,
+      auth: null,
+      fetch: server.fetch,
+    });
 
     await api.GET("/profile");
 

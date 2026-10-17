@@ -23,7 +23,9 @@ export interface WebSocketLike {
   close(): void;
 }
 
-export type WebSocketFactory = (url: string) => WebSocketLike | Promise<WebSocketLike>;
+export type WebSocketFactory = (
+  url: string,
+) => WebSocketLike | Promise<WebSocketLike>;
 
 export type SocketStatus = "connecting" | "open" | "closed";
 
@@ -145,7 +147,9 @@ export class FrigateSocket {
       // messages may have been missed while disconnected, so the snapshot
       // requested here must apply in full
       this.options.store.invalidateCameraActivity();
-      socket.send(JSON.stringify({ topic: "onConnect", message: "", retain: false }));
+      socket.send(
+        JSON.stringify({ topic: "onConnect", message: "", retain: false }),
+      );
       for (const update of this.pending.values()) {
         socket.send(JSON.stringify(update));
       }
@@ -175,7 +179,8 @@ export class FrigateSocket {
       return;
     }
     this.setStatus("closed");
-    const max = this.options.maxReconnectDelayMs ?? DEFAULT_MAX_RECONNECT_DELAY_MS;
+    const max =
+      this.options.maxReconnectDelayMs ?? DEFAULT_MAX_RECONNECT_DELAY_MS;
     const delay = Math.min(BASE_RECONNECT_DELAY_MS * 2 ** this.attempt, max);
     this.attempt++;
     this.reconnectTimer = setTimeout(() => {

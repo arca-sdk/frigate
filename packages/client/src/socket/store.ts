@@ -44,7 +44,12 @@ export function jsonEqual(a: unknown, b: unknown): boolean {
   if (a === b) {
     return true;
   }
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+  if (
+    typeof a !== "object" ||
+    typeof b !== "object" ||
+    a === null ||
+    b === null
+  ) {
     return false;
   }
   if (Array.isArray(a) !== Array.isArray(b)) {
@@ -52,7 +57,10 @@ export function jsonEqual(a: unknown, b: unknown): boolean {
   }
   if (Array.isArray(a)) {
     const other = b as unknown[];
-    return a.length === other.length && a.every((item, i) => jsonEqual(item, other[i]));
+    return (
+      a.length === other.length &&
+      a.every((item, i) => jsonEqual(item, other[i]))
+    );
   }
 
   const left = a as Record<string, unknown>;
@@ -60,7 +68,9 @@ export function jsonEqual(a: unknown, b: unknown): boolean {
   const keys = Object.keys(left);
   return (
     keys.length === Object.keys(right).length &&
-    keys.every((key) => Object.hasOwn(right, key) && jsonEqual(left[key], right[key]))
+    keys.every(
+      (key) => Object.hasOwn(right, key) && jsonEqual(left[key], right[key]),
+    )
   );
 }
 

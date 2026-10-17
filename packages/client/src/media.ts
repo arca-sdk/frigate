@@ -25,7 +25,10 @@ export function latestFrameUrl(
   camera: string,
   options: { height?: number; cacheKey?: string | number } = {},
 ): string {
-  const url = serverPath(serverUrl, `api/${encodeURIComponent(camera)}/latest.webp`);
+  const url = serverPath(
+    serverUrl,
+    `api/${encodeURIComponent(camera)}/latest.webp`,
+  );
   if (options.height !== undefined) {
     url.searchParams.set("height", String(Math.round(options.height)));
   }

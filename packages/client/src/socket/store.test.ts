@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { jsonEqual, TopicStore } from "./store.ts";
 
-const message = (topic: string, payload: unknown) => JSON.stringify({ topic, payload });
+const message = (topic: string, payload: unknown) =>
+  JSON.stringify({ topic, payload });
 
 describe("TopicStore", () => {
   it("keeps each topic's latest value and notifies its listeners", () => {
@@ -34,7 +35,12 @@ describe("TopicStore", () => {
     const activity = {
       front: {
         motion: true,
-        config: { record: true, detect: false, enabled: true, notifications_suspended: 1700 },
+        config: {
+          record: true,
+          detect: false,
+          enabled: true,
+          notifications_suspended: 1700,
+        },
       },
     };
 
@@ -51,7 +57,10 @@ describe("TopicStore", () => {
     const store = new TopicStore();
     const listener = vi.fn();
     store.subscribe("camera_activity/front", listener);
-    const snapshot = message("camera_activity", JSON.stringify({ front: { motion: false } }));
+    const snapshot = message(
+      "camera_activity",
+      JSON.stringify({ front: { motion: false } }),
+    );
 
     store.apply(snapshot);
     store.apply(snapshot);
@@ -69,7 +78,11 @@ describe("TopicStore", () => {
     store.apply(message("events", { type: "new" }));
 
     expect(feed).toHaveBeenCalledWith(
-      expect.objectContaining({ topic: "events", payload: { type: "new" }, id: "0" }),
+      expect.objectContaining({
+        topic: "events",
+        payload: { type: "new" },
+        id: "0",
+      }),
     );
   });
 
@@ -95,7 +108,9 @@ describe("TopicStore", () => {
 
 describe("jsonEqual", () => {
   it("compares parsed JSON deeply", () => {
-    expect(jsonEqual({ a: [1, { b: null }] }, { a: [1, { b: null }] })).toBe(true);
+    expect(jsonEqual({ a: [1, { b: null }] }, { a: [1, { b: null }] })).toBe(
+      true,
+    );
     expect(jsonEqual({ a: 1 }, { a: 1, b: undefined })).toBe(false);
     expect(jsonEqual([1], { 0: 1 })).toBe(false);
     expect(jsonEqual(null, {})).toBe(false);
