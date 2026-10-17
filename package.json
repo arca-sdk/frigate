@@ -8,6 +8,11 @@
   "scripts": {
     "contracts:generate": "pnpm --filter @frigate/contracts generate",
     "typecheck": "pnpm -r --if-present typecheck",
-    "test": "pnpm -r --if-present test"
+    "test": "pnpm -r --if-present test",
+    "format": "prettier --write packages mobile",
+    "format:check": "prettier --check packages mobile"
+  },
+  "devDependencies": {
+    "prettier": "^3.9.9"
   }
 }

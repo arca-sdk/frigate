@@ -8,6 +8,7 @@ Frigate NVR is a realtime object detection system for IP cameras that uses:
 
 - **Backend**: Python 3.13+ with FastAPI, OpenCV, TensorFlow/ONNX
 - **Frontend**: React with TypeScript, Vite, TailwindCSS
+- **Mobile**: Expo (React Native), sharing the API client with the web app
 - **Architecture**: Multiprocessing design with ZMQ and MQTT communication
 - **Focus**: Minimal resource usage with maximum performance
 
@@ -315,6 +316,22 @@ pnpm contracts:generate
 # Type check and test the shared packages
 pnpm --filter "./packages/*" run typecheck
 pnpm --filter "./packages/*" run test
+
+# Format the shared packages and the mobile app (the web app has its own)
+pnpm run format
+```
+
+### Mobile app (from mobile/ directory)
+
+```bash
+# Type check, unit tests, and a bundle check like CI's
+pnpm run typecheck
+pnpm run test
+CI=1 pnpm exec expo export --platform android --platform ios --output-dir dist
+
+# Build and run a development app (AI agents should never run these unless asked)
+pnpm run android
+pnpm run ios
 ```
 
 ### Docker Development
@@ -446,6 +463,7 @@ The backend serves an API; each app builds its own UI on it. The web app is stil
 
 - `packages/contracts` (`@frigate/contracts`): TypeScript types generated from the OpenAPI spec and the config schema. Every app imports API types from here instead of declaring its own.
 - `packages/client` (`@frigate/client`): connecting to a server without any UI framework: server info and version checks, app sign-in with refresh tokens, typed API calls, media URLs, and the websocket topic store. Shared by the web and mobile apps.
+- `mobile/` (`@frigate/mobile`): the Expo app. It connects to several servers at once and reaches each only through `@frigate/client`. User-facing strings go in `mobile/locales/en.json`, as the web app's go in its locale files.
 
 Rules for API changes:
 
@@ -471,6 +489,8 @@ By default cameras run as threads of camera host processes (`frigate/camera/host
 
 - Backend code: `frigate/`
 - Frontend code: `web/`
+- Mobile app: `mobile/`
+- Shared TypeScript packages: `packages/`
 - Docker files: `docker/`
 - Documentation: `docs/`
 - Database migrations: `migrations/`

@@ -1,0 +1,43 @@
+{
+  "name": "@frigate/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Frigate's mobile app, built on the API with its own UI",
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@expo/vector-icons": "^15.1.1",
+    "@frigate/client": "workspace:*",
+    "@frigate/contracts": "workspace:*",
+    "expo": "58.0.14",
+    "expo-build-properties": "~58.0.11",
+    "expo-constants": "~58.0.12",
+    "expo-device": "~58.0.5",
+    "expo-image": "~58.0.15",
+    "expo-linking": "~58.0.13",
+    "expo-router": "~58.0.23",
+    "expo-secure-store": "~58.0.2",
+    "expo-splash-screen": "~58.0.10",
+    "expo-status-bar": "~58.0.3",
+    "expo-system-ui": "~58.0.6",
+    "expo-video": "~58.0.11",
+    "i18next": "^26.4.2",
+    "react": "19.3.0",
+    "react-i18next": "^17.0.16",
+    "react-native": "0.88.0",
+    "react-native-safe-area-context": "~5.10.1",
+    "react-native-screens": "~4.30.0",
+    "swr": "^2.5.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.5"
+  }
+}

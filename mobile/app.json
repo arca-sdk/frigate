@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "Frigate",
+    "slug": "frigate",
+    "version": "0.1.0",
+    "orientation": "default",
+    "scheme": "frigate",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#000000",
+    "ios": {
+      "bundleIdentifier": "com.arcasdk.frigate",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        },
+        "NSLocalNetworkUsageDescription": "Frigate connects to your Frigate servers on your local network."
+      }
+    },
+    "android": {
+      "package": "com.arcasdk.frigate"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-video",
+        {
+          "supportsPictureInPicture": true
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
