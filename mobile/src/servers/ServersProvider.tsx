@@ -12,6 +12,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -37,7 +38,10 @@ interface ServersContextValue {
   connections: Connection[];
   /** Servers whose sign-in ended; they need the user to sign in again. */
   signedOut: ReadonlySet<string>;
-  /** An AppAuth for a server that isn't saved yet, to sign in before saving. */
+  /**
+   * The server's AppAuth, also for one that isn't saved yet, so it can sign
+   * in before it's saved.
+   */
   authFor(serverId: string, serverUrl: URL): AppAuth;
   saveServer(server: SavedServer): Promise<void>;
   removeServer(serverId: string): Promise<void>;
@@ -51,23 +55,41 @@ export const keychain: KeyValueStore = {
 
 const ServersContext = createContext<ServersContextValue | null>(null);
 
-function connect(server: SavedServer): Connection {
-  const serverUrl = new URL(server.url);
-  const auth = server.authEnabled
-    ? new AppAuth({ serverUrl, store: sessionStoreFor(keychain, server.id) })
-    : null;
-  return { server, serverUrl, auth, api: createApi({ serverUrl, auth }) };
-}
-
 export function ServersProvider({ children }: { children: ReactNode }) {
   const [servers, setServers] = useState<SavedServer[] | null>(null);
   const [signedOut, setSignedOut] = useState<ReadonlySet<string>>(new Set());
+
+  // One AppAuth per server for the life of the app. Refreshing replaces the
+  // refresh token, so two instances refreshing one session at once would
+  // leave one of them holding a token the server no longer accepts.
+  const auths = useRef(new Map<string, AppAuth>());
+
+  const authFor = useCallback((serverId: string, serverUrl: URL) => {
+    const key = `${serverId}@${serverUrl.toString()}`;
+    let auth = auths.current.get(key);
+    if (auth === undefined) {
+      auth = new AppAuth({
+        serverUrl,
+        store: sessionStoreFor(keychain, serverId),
+      });
+      auths.current.set(key, auth);
+    }
+    return auth;
+  }, []);
 
   useEffect(() => {
     void loadServers(keychain).then(setServers);
   }, []);
 
-  const connections = useMemo(() => (servers ?? []).map(connect), [servers]);
+  const connections = useMemo(
+    () =>
+      (servers ?? []).map((server): Connection => {
+        const serverUrl = new URL(server.url);
+        const auth = server.authEnabled ? authFor(server.id, serverUrl) : null;
+        return { server, serverUrl, auth, api: createApi({ serverUrl, auth }) };
+      }),
+    [servers, authFor],
+  );
 
   // Follow each server's session, so a sign-out from Frigate's settings or a
   // password change shows up as "sign in again" instead of failing requests.
@@ -96,12 +118,6 @@ export function ServersProvider({ children }: { children: ReactNode }) {
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, [connections]);
 
-  const authFor = useCallback(
-    (serverId: string, serverUrl: URL) =>
-      new AppAuth({ serverUrl, store: sessionStoreFor(keychain, serverId) }),
-    [],
-  );
-
   const saveServer = useCallback(
     async (server: SavedServer) => {
       const next = withServer(servers ?? [], server);
@@ -117,6 +133,11 @@ export function ServersProvider({ children }: { children: ReactNode }) {
       await connection?.auth?.signOut();
       const next = (servers ?? []).filter((s) => s.id !== serverId);
       await saveServers(keychain, next);
+      for (const key of auths.current.keys()) {
+        if (key.startsWith(`${serverId}@`)) {
+          auths.current.delete(key);
+        }
+      }
       setServers(next);
     },
     [connections, servers],

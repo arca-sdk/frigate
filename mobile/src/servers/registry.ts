@@ -62,15 +62,23 @@ export async function saveServers(
   await store.setItem(SERVERS_KEY, JSON.stringify(servers));
 }
 
-/** Add a server, or replace the one already saved at the same address. */
+/**
+ * Add a server at the end, or put it in place of the one saved with the same
+ * id or address, so signing in again doesn't reorder the list.
+ */
 export function withServer(
   servers: SavedServer[],
   server: SavedServer,
 ): SavedServer[] {
-  const others = servers.filter(
-    (s) => s.id !== server.id && s.url !== server.url,
+  const matches = (s: SavedServer) =>
+    s.id === server.id || s.url === server.url;
+  const index = servers.findIndex(matches);
+  if (index === -1) {
+    return [...servers, server];
+  }
+  return servers.flatMap((s, i) =>
+    i === index ? [server] : matches(s) ? [] : [s],
   );
-  return [...others, server];
 }
 
 /** Where one server's session lives. */

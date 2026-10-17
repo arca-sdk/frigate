@@ -59,10 +59,16 @@ describe("server registry", () => {
     await expect(loadServers(store)).resolves.toEqual([home]);
   });
 
-  it("replaces a server added again at the same address", () => {
-    const again = { ...home, id: "home-2", name: "House" };
+  it("adds new servers at the end", () => {
+    expect(withServer([home], shop)).toEqual([home, shop]);
+  });
 
-    expect(withServer([home, shop], again)).toEqual([shop, again]);
+  it("replaces a server saved again in its place", () => {
+    const renamed = { ...home, name: "House" };
+    const sameAddress = { ...home, id: "home-2" };
+
+    expect(withServer([home, shop], renamed)).toEqual([renamed, shop]);
+    expect(withServer([home, shop], sameAddress)).toEqual([sameAddress, shop]);
   });
 
   it("keeps each server's session separately", async () => {
