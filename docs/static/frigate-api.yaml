@@ -5,7 +5,7 @@
 openapi: 3.1.0
 info:
   title: ''
-  version: 0.1.0
+  version: '1'
 servers:
   - url: https://demo.frigate.video/api
   - url: http://localhost:5001/api
@@ -82,7 +82,8 @@ paths:
           description: Successful Response
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
       security:
         - frigateUserAuth: []
       x-required-role: any
@@ -2181,7 +2182,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/ReviewSegmentResponse'
+                  $ref: '#/components/schemas/ReviewSegmentWithStatusResponse'
                 title: Response Review Review Get
         '422':
           description: Validation Error
@@ -9791,6 +9792,26 @@ components:
         - end
       title: PreviewModel
       description: Model representing a single preview clip.
+    ProfileResponse:
+      properties:
+        username:
+          type: string
+          title: Username
+        role:
+          type: string
+          title: Role
+        allowed_cameras:
+          items:
+            type: string
+          type: array
+          title: Allowed Cameras
+          description: Cameras this user may see; every camera for full access
+      type: object
+      required:
+        - username
+        - role
+        - allowed_cameras
+      title: ProfileResponse
     RegenerateDescriptionEnum:
       type: string
       enum:
@@ -9834,6 +9855,78 @@ components:
         - motion
         - camera
       title: ReviewActivityMotionResponse
+    ReviewData:
+      properties:
+        detections:
+          items:
+            type: string
+          type: array
+          title: Detections
+          description: Ids of the tracked objects
+        objects:
+          items:
+            type: string
+          type: array
+          title: Objects
+          description: Labels of the tracked objects
+        zones:
+          items:
+            type: string
+          type: array
+          title: Zones
+        audio:
+          items:
+            type: string
+          type: array
+          title: Audio
+          description: Audio labels heard
+        sub_labels:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Sub Labels
+        verified_objects:
+          anyOf:
+            - items:
+                type: string
+              type: array
+            - type: 'null'
+          title: Verified Objects
+        classification_state_changes:
+          anyOf:
+            - items:
+                additionalProperties: true
+                type: object
+              type: array
+            - type: 'null'
+          title: Classification State Changes
+        thumb_time:
+          anyOf:
+            - type: number
+            - type: 'null'
+          title: Thumb Time
+          description: Unix time of the frame used as the thumbnail
+        metadata:
+          anyOf:
+            - additionalProperties: true
+              type: object
+            - type: 'null'
+          title: Metadata
+          description: Generative AI description, once generated
+      type: object
+      required:
+        - detections
+        - objects
+        - zones
+        - audio
+      title: ReviewData
+      description: |-
+        What a review item contains.
+
+        Items saved by older versions lack the keys added since, so those are
+        optional.
     ReviewModifyMultipleBody:
       properties:
         ids:
@@ -9860,34 +9953,72 @@ components:
           type: string
           title: Camera
         start_time:
-          type: string
-          format: date-time
+          type: number
           title: Start Time
+          description: Unix time
         end_time:
-          type: string
-          format: date-time
+          anyOf:
+            - type: number
+            - type: 'null'
           title: End Time
-        has_been_reviewed:
-          type: boolean
-          title: Has Been Reviewed
+          description: Unix time; null while ongoing
         severity:
           $ref: '#/components/schemas/SeverityEnum'
         thumb_path:
           type: string
           title: Thumb Path
         data:
-          title: Data
+          $ref: '#/components/schemas/ReviewData'
       type: object
       required:
         - id
         - camera
         - start_time
         - end_time
-        - has_been_reviewed
         - severity
         - thumb_path
         - data
       title: ReviewSegmentResponse
+    ReviewSegmentWithStatusResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+        camera:
+          type: string
+          title: Camera
+        start_time:
+          type: number
+          title: Start Time
+          description: Unix time
+        end_time:
+          anyOf:
+            - type: number
+            - type: 'null'
+          title: End Time
+          description: Unix time; null while ongoing
+        severity:
+          $ref: '#/components/schemas/SeverityEnum'
+        thumb_path:
+          type: string
+          title: Thumb Path
+        data:
+          $ref: '#/components/schemas/ReviewData'
+        has_been_reviewed:
+          type: boolean
+          title: Has Been Reviewed
+          description: Whether the requesting user marked the item reviewed
+      type: object
+      required:
+        - id
+        - camera
+        - start_time
+        - end_time
+        - severity
+        - thumb_path
+        - data
+        - has_been_reviewed
+      title: ReviewSegmentWithStatusResponse
     ReviewSummaryResponse:
       properties:
         last24Hours:

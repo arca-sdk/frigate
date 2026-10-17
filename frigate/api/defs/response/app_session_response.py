@@ -33,3 +33,11 @@ class AppSessionResponse(BaseModel):
         description="Unix time the app last refreshed its access token"
     )
     current: bool = Field(description="Whether this request came from this app")
+
+
+class ProfileResponse(BaseModel):
+    username: str
+    role: str
+    allowed_cameras: list[str] = Field(
+        description="Cameras this user may see; every camera for full access"
+    )

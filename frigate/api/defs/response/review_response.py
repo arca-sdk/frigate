@@ -1,19 +1,47 @@
 from datetime import datetime
+from typing import Any
 
-from pydantic import BaseModel, Json
+from pydantic import BaseModel, Field
 
 from frigate.review.types import SeverityEnum
+
+
+class ReviewData(BaseModel):
+    """What a review item contains.
+
+    Items saved by older versions lack the keys added since, so those are
+    optional.
+    """
+
+    detections: list[str] = Field(description="Ids of the tracked objects")
+    objects: list[str] = Field(description="Labels of the tracked objects")
+    zones: list[str]
+    audio: list[str] = Field(description="Audio labels heard")
+    sub_labels: list[str] | None = None
+    verified_objects: list[str] | None = None
+    classification_state_changes: list[dict[str, Any]] | None = None
+    thumb_time: float | None = Field(
+        default=None, description="Unix time of the frame used as the thumbnail"
+    )
+    metadata: dict[str, Any] | None = Field(
+        default=None, description="Generative AI description, once generated"
+    )
 
 
 class ReviewSegmentResponse(BaseModel):
     id: str
     camera: str
-    start_time: datetime
-    end_time: datetime
-    has_been_reviewed: bool
+    start_time: float = Field(description="Unix time")
+    end_time: float | None = Field(description="Unix time; null while ongoing")
     severity: SeverityEnum
     thumb_path: str
-    data: Json
+    data: ReviewData
+
+
+class ReviewSegmentWithStatusResponse(ReviewSegmentResponse):
+    has_been_reviewed: bool = Field(
+        description="Whether the requesting user marked the item reviewed"
+    )
 
 
 class Last24HoursReview(BaseModel):

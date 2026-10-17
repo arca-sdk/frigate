@@ -27,6 +27,7 @@ from frigate.api.defs.request.app_body import (
     AppPutPasswordBody,
     AppPutRoleBody,
 )
+from frigate.api.defs.response.app_session_response import ProfileResponse
 from frigate.api.defs.tags import Tags
 from frigate.api.media_auth import (
     check_camera_access,
@@ -884,6 +885,7 @@ def auth(request: Request):
 
 @router.get(
     "/profile",
+    response_model=ProfileResponse,
     dependencies=[Depends(allow_any_authenticated())],
     summary="Get user profile",
     description="Returns the current authenticated user's profile including username, role, and allowed cameras. This endpoint requires authentication and returns information about the user's permissions.",
