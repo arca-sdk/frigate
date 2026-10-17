@@ -38,6 +38,14 @@ cd mobile
 pnpm run android   # or: pnpm run ios
 ```
 
+Android builds need `ANDROID_HOME` pointing at the Android SDK and a JDK 17
+or newer. Without a system JDK, use the one bundled with Android Studio:
+
+```bash
+export ANDROID_HOME=$HOME/Android/Sdk
+export JAVA_HOME=/path/to/android-studio/jbr
+```
+
 A server must run a Frigate with app sign-in (API version 1 or later). Use its
 authenticated address: the remote access (Connect or Tailscale) address, or
 `https://<host>:8971`. Plain `http` addresses are allowed for servers on the
