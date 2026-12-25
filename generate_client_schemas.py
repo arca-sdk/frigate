@@ -5,9 +5,8 @@ returns the whole Frigate config as a plain dict. This script exports the
 config's shape as the API serializes it, and packages/contracts turns it into
 TypeScript (`pnpm contracts:generate`).
 
-The schema describes output, not input: /config dumps with exclude_none, so a
-field is required exactly when its type can't be None. A nullable field may be
-missing from the response.
+/config dumps with exclude_none, so fields that accept or default to None
+may be missing from the response.
 
 Usage (from the repository root):
 
@@ -47,6 +46,8 @@ WRAPPER_TYPES = {
 def accepts_none(schema: core_schema.CoreSchema) -> bool:
     """Whether a field with this core schema can hold None."""
     match schema["type"]:
+        case "default" if schema.get("default", ...) is None:
+            return True
         case "nullable" | "none":
             return True
         case "union":

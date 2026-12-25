@@ -28,8 +28,16 @@ export type ReviewSegment = Schemas["ReviewSegmentResponse"];
 export type ReviewSegmentWithStatus =
   Schemas["ReviewSegmentWithStatusResponse"];
 
+// Profile overrides are serialized with exclude_unset, even inside sections.
+type ProfileOverride<T> = T extends (infer U)[]
+  ? ProfileOverride<U>[]
+  : T extends object
+    ? { [K in keyof T]?: ProfileOverride<T[K]> }
+    : T;
+
 /** A camera as /config returns it, with the commands Frigate runs for it. */
-export type CameraConfigResponse = CameraConfig & {
+export type CameraConfigResponse = Omit<CameraConfig, "profiles"> & {
+  profiles: Record<string, ProfileOverride<CameraConfig["profiles"][string]>>;
   ffmpeg_cmds: { cmd: string; roles: string[] }[];
 };
 

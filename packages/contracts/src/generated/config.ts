@@ -422,7 +422,7 @@ export interface CameraConfig {
   /**
    * Default motion detection settings for this camera.
    */
-  motion: MotionConfig;
+  motion?: MotionConfig;
   /**
    * MQTT image publishing settings.
    */
@@ -1901,7 +1901,7 @@ export interface HeaderMappingConfig {
   /**
    * Header containing the authenticated user's role or groups from the upstream proxy.
    */
-  role: string;
+  role?: string;
   /**
    * Map upstream group values to Frigate roles (for example map admin groups to the admin role).
    */
@@ -1911,7 +1911,7 @@ export interface HeaderMappingConfig {
   /**
    * Header containing the authenticated username provided by the upstream proxy.
    */
-  user: string;
+  user?: string;
 }
 export interface SemanticSearchConfig {
   /**

@@ -771,7 +771,6 @@
         "ffmpeg",
         "live",
         "lpr",
-        "motion",
         "objects",
         "record",
         "review",
@@ -2544,10 +2543,6 @@
           "type": "string"
         }
       },
-      "required": [
-        "user",
-        "role"
-      ],
       "title": "HeaderMappingConfig",
       "type": "object"
     },
