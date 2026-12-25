@@ -192,27 +192,23 @@ export class AppAuth {
     return this.refreshing;
   }
 
-  /** Sign this app out on the server, then forget the session. */
-  signOut(): Promise<void> {
+  /** Forget the session. Returns false if server revocation couldn't be confirmed. */
+  signOut(): Promise<boolean> {
     return this.change(() => this.doSignOut());
   }
 
-  private async doSignOut(): Promise<void> {
+  private async doSignOut(): Promise<boolean> {
     const session = await this.load();
     if (session === null) {
-      return;
+      return true;
     }
 
-    try {
-      const { sessionId, accessToken } =
-        session.accessTokenExpiresAt <= this.now()
-          ? await this.doRefresh()
-          : session;
-      const url = serverPath(
-        this.options.serverUrl,
-        `api/auth/sessions/${sessionId}`,
-      );
-      await withAuthDeadline((signal) =>
+    const url = serverPath(
+      this.options.serverUrl,
+      `api/auth/sessions/${session.sessionId}`,
+    );
+    const revoke = (accessToken: string) =>
+      withAuthDeadline((signal) =>
         this.fetchImpl(
           new Request(url, {
             method: "DELETE",
@@ -224,13 +220,33 @@ export class AppAuth {
           }),
         ),
       );
+
+    try {
+      let response =
+        session.accessTokenExpiresAt > this.now()
+          ? await revoke(session.accessToken)
+          : null;
+      // A role change invalidates an otherwise unexpired token. Refresh once
+      // inside the current operation without saving or publishing new tokens.
+      if (response === null || response.status === 401) {
+        const refreshed = await this.requestRefresh(session);
+        if (!refreshed.ok) {
+          return false;
+        }
+        response = await revoke(refreshed.token.access_token);
+      }
+      return response.ok || response.status === 404;
     } catch {
-      // offline: the session expires on the server after 90 unused days,
-      // and the user can sign it out from Frigate's settings
-    }
-    if (this.current) {
+      return false;
+    } finally {
       await this.end();
     }
+  }
+
+  private requestRefresh(session: StoredSession) {
+    return this.post("api/auth/token/refresh", {
+      refresh_token: session.refreshToken,
+    });
   }
 
   private async doRefresh(): Promise<StoredSession> {
@@ -239,9 +255,7 @@ export class AppAuth {
       throw new SessionEndedError();
     }
 
-    const response = await this.post("api/auth/token/refresh", {
-      refresh_token: session.refreshToken,
-    });
+    const response = await this.requestRefresh(session);
     if (!response.ok) {
       if (response.status === 401 || response.status === 404) {
         await this.end();

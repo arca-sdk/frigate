@@ -128,7 +128,7 @@ describe("AppAuth", () => {
     const { auth, server, store } = setup();
     const session = await auth.signIn("bob", server.password, "Pixel");
 
-    await auth.signOut();
+    expect(await auth.signOut()).toBe(true);
 
     const request = server.requests.at(-1)!;
     expect(request.method).toBe("DELETE");
@@ -142,12 +142,44 @@ describe("AppAuth", () => {
     expect(store.value).toBeNull();
   });
 
+  it("refreshes once to revoke a session after a role change", async () => {
+    const { auth, server, store } = setup();
+    const session = await auth.signIn("bob", server.password, "Pixel");
+    server.role = "admin";
+    server.revokedAccessTokens.add(session.accessToken);
+
+    const revoked = await auth.signOut();
+
+    expect(server.sessions.size).toBe(0);
+    expect(server.refreshCount).toBe(1);
+    expect(server.requests.slice(1).map((r) => r.method)).toEqual([
+      "DELETE",
+      "POST",
+      "DELETE",
+    ]);
+    expect(revoked).toBe(true);
+    expect(store.value).toBeNull();
+  });
+
+  it("reports local-only sign-out if the server also rejects the retry", async () => {
+    const { auth, server, store } = setup();
+    const session = await auth.signIn("bob", server.password, "Pixel");
+    server.revokedAccessTokens.add(session.accessToken);
+    server.revokedAccessTokens.add("access-3");
+
+    expect(await auth.signOut()).toBe(false);
+    expect(server.refreshCount).toBe(1);
+    expect(server.sessions.size).toBe(1);
+    expect(auth.session).toBeNull();
+    expect(store.value).toBeNull();
+  });
+
   it("forgets the session when signing out offline", async () => {
     const { auth, server, store } = setup();
     await auth.signIn("bob", server.password, "Pixel");
     server.online = false;
 
-    await auth.signOut();
+    expect(await auth.signOut()).toBe(false);
 
     expect(store.value).toBeNull();
   });

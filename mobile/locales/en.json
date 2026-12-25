@@ -47,6 +47,10 @@
       "message": "This app signs out of the server and forgets it.",
       "action": "Remove"
     },
+    "signOutUnconfirmed": {
+      "title": "Signed out on this device",
+      "message": "Could not confirm sign-out on {{server}}. In the Frigate web app, open Settings > Signed-in apps and sign out this device if it’s still listed."
+    },
     "about": "About",
     "version": "App version {{version}}",
     "apiVersion": "Speaks API version {{version}}"

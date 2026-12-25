@@ -15,6 +15,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { Alert } from "react-native";
+import i18n from "../i18n.ts";
 import {
   createServerUpdater,
   type KeyValueStore,
@@ -124,7 +126,18 @@ export function ServersProvider({ children }: { children: ReactNode }) {
         keychain,
         async (server) => {
           if (server.authEnabled) {
-            await authFor(server.id, new URL(server.url)).signOut();
+            const revoked = await authFor(
+              server.id,
+              new URL(server.url),
+            ).signOut();
+            if (!revoked) {
+              Alert.alert(
+                i18n.t("settings.signOutUnconfirmed.title"),
+                i18n.t("settings.signOutUnconfirmed.message", {
+                  server: server.name,
+                }),
+              );
+            }
           }
           auths.current.delete(`${server.id}@${server.url}`);
         },

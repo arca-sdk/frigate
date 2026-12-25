@@ -51,14 +51,15 @@ export class FakeFrigate {
     if (path === "/api/auth/token/refresh" && request.method === "POST") {
       return this.refresh((await request.json()) as { refresh_token: string });
     }
+    if (!this.authorized(request)) {
+      return new Response("", { status: 401 });
+    }
     const sessionPath = /^\/api\/auth\/sessions\/(.+)$/.exec(path);
     if (sessionPath && request.method === "DELETE") {
       this.sessions.delete(sessionPath[1]!);
       return json({ success: true, message: "Signed out" });
     }
-    return this.authorized(request)
-      ? json({ path })
-      : new Response("", { status: 401 });
+    return json({ path });
   };
 
   private authorized(request: Request): boolean {
