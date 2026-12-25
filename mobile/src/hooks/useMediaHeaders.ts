@@ -9,15 +9,16 @@ const CHECK_INTERVAL_MS = 60_000;
  * Headers that let image and video components load media from a server.
  * Undefined until the access token is ready, so nothing loads unsigned.
  */
-export function useMediaHeaders(
-  connection: Connection,
-): Record<string, string> | undefined {
+export function useMediaHeaders(connection: Connection) {
   const { auth } = connection;
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [headers, setHeaders] = useState<Record<string, string> | undefined>(
     auth === null ? {} : undefined,
   );
 
   useEffect(() => {
+    setError(false);
     if (auth === null) {
       setHeaders({});
       return;
@@ -28,13 +29,19 @@ export function useMediaHeaders(
       mediaHeaders(auth).then(
         (next) => {
           if (!cancelled) {
+            setError(false);
             setHeaders((current) =>
               current?.Authorization === next.Authorization ? current : next,
             );
           }
         },
         () => {
-          // signed out or offline; the session state shows it elsewhere
+          if (!cancelled) {
+            setError(true);
+            if (!auth.session) {
+              setHeaders(undefined);
+            }
+          }
         },
       );
     };
@@ -47,7 +54,7 @@ export function useMediaHeaders(
       clearInterval(timer);
       unsubscribe();
     };
-  }, [auth]);
+  }, [auth, attempt]);
 
-  return headers;
+  return { headers, error, retry: () => setAttempt((n) => n + 1) };
 }

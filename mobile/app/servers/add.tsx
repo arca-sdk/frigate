@@ -40,6 +40,7 @@ type ErrorKey =
   | "credentials"
   | "rateLimited"
   | "authDisabled"
+  | "save"
   | "server";
 
 function deviceName(): string {
@@ -69,11 +70,19 @@ export default function AddServerScreen() {
   const [error, setError] = useState<ErrorKey | null>(null);
 
   const finish = async (server: SavedServer) => {
-    await saveServer(server);
+    try {
+      await saveServer(server);
+    } catch {
+      setError("save");
+      return;
+    }
     router.dismissTo("/");
   };
 
   const checkAddress = async () => {
+    if (busy || !address.trim()) {
+      return;
+    }
     setError(null);
     let url: URL;
     try {
@@ -121,6 +130,9 @@ export default function AddServerScreen() {
   };
 
   const signIn = async (server: SavedServer) => {
+    if (busy || !user.trim() || !password) {
+      return;
+    }
     setError(null);
     setBusy(true);
     try {

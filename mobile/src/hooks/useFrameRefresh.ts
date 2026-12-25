@@ -1,13 +1,11 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
-/**
- * A number that goes up every `intervalMs` while the screen is focused and
- * the app is in the foreground, for refreshing camera frames.
- */
-export function useTicker(intervalMs: number): number {
+/** Refresh visible frames without interrupting a slow image download. */
+export function useFrameRefresh(intervalMs: number) {
   const [tick, setTick] = useState(() => Date.now());
+  const finished = useRef(false);
   const [active, setActive] = useState(AppState.currentState === "active");
   const [focused, setFocused] = useState(false);
 
@@ -29,10 +27,24 @@ export function useTicker(intervalMs: number): number {
     if (!active || !focused) {
       return;
     }
-    setTick(Date.now());
-    const timer = setInterval(() => setTick(Date.now()), intervalMs);
+    const refresh = () => {
+      if (finished.current) {
+        finished.current = false;
+        setTick((previous) => previous + 1);
+      }
+    };
+    refresh();
+    const timer = setInterval(refresh, intervalMs);
     return () => clearInterval(timer);
   }, [active, focused, intervalMs]);
 
-  return tick;
+  return {
+    tick,
+    onLoadStart: () => {
+      finished.current = false;
+    },
+    onLoadEnd: () => {
+      finished.current = true;
+    },
+  };
 }

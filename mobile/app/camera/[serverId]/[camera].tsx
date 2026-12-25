@@ -4,7 +4,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { cameraLabel, camerasFromConfig } from "../../../src/cameras.ts";
 import { LatestFrame } from "../../../src/components/LatestFrame.tsx";
 import { ReviewRow } from "../../../src/components/ReviewRow.tsx";
-import { Message, SectionTitle } from "../../../src/components/ui.tsx";
+import { Button, Message, SectionTitle } from "../../../src/components/ui.tsx";
 import { useConfig, useReviews } from "../../../src/hooks/useServerData.ts";
 import {
   type Connection,
@@ -20,13 +20,23 @@ export default function CameraScreen() {
     serverId: string;
     camera: string;
   }>();
-  const { connections } = useServers();
+  const { t } = useTranslation();
+  const { connections, ready } = useServers();
   const connection = connections.find((c) => c.server.id === serverId);
 
+  if (!connection && ready) {
+    return <Message tone="danger">{t("common.serverNotFound")}</Message>;
+  }
   if (!connection) {
     return <ActivityIndicator style={styles.loading} color={colors.text} />;
   }
-  return <CameraView connection={connection} camera={camera} />;
+  return (
+    <CameraView
+      key={`${serverId}/${camera}`}
+      connection={connection}
+      camera={camera}
+    />
+  );
 }
 
 function CameraView({
@@ -62,7 +72,17 @@ function CameraView({
       />
       <View style={styles.section}>
         <SectionTitle>{t("cameras.recentActivity")}</SectionTitle>
-        {reviews.data === undefined ? (
+        {reviews.error && !reviews.data ? (
+          <>
+            <Message tone="danger">
+              {t("common.loadError", { server: connection.server.name })}
+            </Message>
+            <Button
+              title={t("common.retry")}
+              onPress={() => void reviews.mutate()}
+            />
+          </>
+        ) : reviews.data === undefined ? (
           <ActivityIndicator color={colors.text} />
         ) : reviews.data.length === 0 ? (
           <Message>{t("cameras.noActivity")}</Message>

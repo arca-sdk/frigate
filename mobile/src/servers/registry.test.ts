@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  createServerUpdater,
   defaultServerName,
   type KeyValueStore,
   loadServers,
@@ -69,6 +70,28 @@ describe("server registry", () => {
 
     expect(withServer([home, shop], renamed)).toEqual([renamed, shop]);
     expect(withServer([home, shop], sameAddress)).toEqual([sameAddress, shop]);
+  });
+
+  it("forgets both old sessions when removal overlaps a replacement", async () => {
+    const store = new MemoryKeyValueStore();
+    await saveServers(store, [home, shop]);
+    const replacement = { ...shop, id: "new-shop" };
+    const forgotten: string[] = [];
+    const update = createServerUpdater(
+      store,
+      async (server) => {
+        forgotten.push(server.id);
+      },
+      () => {},
+    );
+
+    await Promise.all([
+      update((servers) => servers.filter((s) => s.id !== home.id)),
+      update((servers) => withServer(servers, replacement)),
+    ]);
+
+    expect(forgotten).toEqual([home.id, shop.id]);
+    await expect(loadServers(store)).resolves.toEqual([replacement]);
   });
 
   it("keeps each server's session separately", async () => {

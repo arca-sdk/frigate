@@ -3,7 +3,7 @@ import type { ReviewSegment } from "@frigate/contracts";
 import { useEvent } from "expo";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { mutate } from "swr";
 import { cameraLabel, reviewLabels } from "../../../src/cameras.ts";
-import { Message } from "../../../src/components/ui.tsx";
+import { Button, Message } from "../../../src/components/ui.tsx";
 import { formatDateTime } from "../../../src/format.ts";
 import { useMediaHeaders } from "../../../src/hooks/useMediaHeaders.ts";
 import {
@@ -36,13 +36,19 @@ export default function ReviewItemScreen() {
     serverId: string;
     reviewId: string;
   }>();
-  const { connections } = useServers();
+  const { t } = useTranslation();
+  const { connections, ready } = useServers();
   const connection = connections.find((c) => c.server.id === serverId);
 
+  if (!connection && ready) {
+    return <Message tone="danger">{t("common.serverNotFound")}</Message>;
+  }
   if (!connection) {
     return <ActivityIndicator style={styles.loading} color={colors.text} />;
   }
-  return <ReviewItem connection={connection} reviewId={reviewId} />;
+  return (
+    <ReviewItem key={serverId} connection={connection} reviewId={reviewId} />
+  );
 }
 
 function ReviewItem({
@@ -55,7 +61,7 @@ function ReviewItem({
   const { t } = useTranslation();
   const review = useReview(connection, reviewId);
   const config = useConfig(connection);
-  const headers = useMediaHeaders(connection);
+  const { headers, error, retry } = useMediaHeaders(connection);
 
   // opening an item reviews it, as in the web app
   useEffect(() => {
@@ -78,6 +84,16 @@ function ReviewItem({
       </View>
     );
   }
+  if (!headers && error) {
+    return (
+      <View style={styles.content}>
+        <Message tone="danger">
+          {t("common.loadError", { server: connection.server.name })}
+        </Message>
+        <Button title={t("common.retry")} onPress={retry} />
+      </View>
+    );
+  }
   if (!review.data || !headers) {
     return <ActivityIndicator style={styles.loading} color={colors.text} />;
   }
@@ -92,7 +108,12 @@ function ReviewItem({
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title: label }} />
-      <Recording connection={connection} item={item} headers={headers} />
+      <Recording
+        key={item.id}
+        connection={connection}
+        item={item}
+        headers={headers}
+      />
       <View style={styles.details}>
         <Text style={[styles.title, title === null && styles.capitalized]}>
           {title ?? reviewLabels(item.data).join(", ")}
@@ -121,7 +142,10 @@ function Recording({
   headers: Record<string, string>;
 }) {
   const { t } = useTranslation();
-  const end = item.end_time ?? Date.now() / 1000;
+  // Player status changes rerender this component. Keep the playlist URL
+  // stable until the server reports the actual end of an ongoing review.
+  const [openedAt] = useState(() => Date.now() / 1000);
+  const end = item.end_time ?? openedAt;
   const player = useVideoPlayer(
     {
       uri: recordingPlaylistUrl(

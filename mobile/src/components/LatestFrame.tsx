@@ -1,10 +1,12 @@
 import { latestFrameUrl } from "@frigate/client";
 import { Image } from "expo-image";
+import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import { useFrameRefresh } from "../hooks/useFrameRefresh.ts";
 import { useMediaHeaders } from "../hooks/useMediaHeaders.ts";
-import { useTicker } from "../hooks/useTicker.ts";
 import type { Connection } from "../servers/ServersProvider.tsx";
 import { colors, radius } from "../theme.ts";
+import { Button, Message } from "./ui.tsx";
 
 /**
  * A camera's latest frame, fetched again every `refreshMs` while visible.
@@ -24,8 +26,9 @@ export function LatestFrame({
   height: number;
   refreshMs: number;
 }) {
-  const headers = useMediaHeaders(connection);
-  const tick = useTicker(refreshMs);
+  const { t } = useTranslation();
+  const { headers, error, retry } = useMediaHeaders(connection);
+  const { tick, onLoadStart, onLoadEnd } = useFrameRefresh(refreshMs);
 
   return (
     <View style={[styles.frame, { aspectRatio }]}>
@@ -35,15 +38,28 @@ export function LatestFrame({
           source={{
             uri: latestFrameUrl(connection.serverUrl, camera, {
               height,
-              cacheKey: Math.floor(tick / refreshMs),
+              cacheKey: tick,
             }),
             headers,
           }}
           contentFit="contain"
+          onLoadStart={onLoadStart}
+          onLoadEnd={onLoadEnd}
           cachePolicy="none"
           transition={0}
           accessibilityIgnoresInvertColors
         />
+      ) : error ? (
+        <>
+          <Message tone="danger">
+            {t("common.loadError", { server: connection.server.name })}
+          </Message>
+          <Button
+            title={t("common.retry")}
+            onPress={retry}
+            variant="secondary"
+          />
+        </>
       ) : null}
     </View>
   );

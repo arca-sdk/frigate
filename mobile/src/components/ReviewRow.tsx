@@ -24,7 +24,7 @@ export function ReviewRow({
   onPress: () => void;
 }) {
   const { t } = useTranslation();
-  const headers = useMediaHeaders(connection);
+  const { headers } = useMediaHeaders(connection);
   const labels = reviewLabels(review.data).join(", ");
   // a generated description's title is a sentence; labels read better capitalized
   const describedTitle =
@@ -39,7 +39,14 @@ export function ReviewRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${where}, ${formatDateTime(review.start_time)}`}
+      accessibilityLabel={[
+        title,
+        where,
+        formatDateTime(review.start_time),
+        review.has_been_reviewed
+          ? t("review.reviewed")
+          : t("review.unreviewed"),
+      ].join(", ")}
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
@@ -86,12 +93,7 @@ export function ReviewRow({
             : formatDateTime(review.start_time)}
         </Text>
       </View>
-      {!review.has_been_reviewed ? (
-        <View
-          accessibilityLabel={t("review.unreviewed")}
-          style={styles.unreviewed}
-        />
-      ) : null}
+      {!review.has_been_reviewed ? <View style={styles.unreviewed} /> : null}
     </Pressable>
   );
 }

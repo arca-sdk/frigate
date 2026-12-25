@@ -62,6 +62,30 @@ export async function saveServers(
   await store.setItem(SERVERS_KEY, JSON.stringify(servers));
 }
 
+/** Serialize edits so a slow sign-out can't overwrite a later add or removal. */
+export function createServerUpdater(
+  store: KeyValueStore,
+  forget: (server: SavedServer) => Promise<void>,
+  publish: (servers: SavedServer[]) => void,
+) {
+  let pending = Promise.resolve();
+  return (edit: (servers: SavedServer[]) => SavedServer[]) => {
+    const update = pending.then(async () => {
+      const previous = await loadServers(store);
+      const next = edit(previous);
+      // Adding the same address under a new ID also removes a session.
+      const removed = previous.filter(
+        (old) => !next.some((s) => s.id === old.id),
+      );
+      await Promise.all(removed.map(forget));
+      await saveServers(store, next);
+      publish(next);
+    });
+    pending = update.catch(() => undefined);
+    return update;
+  };
+}
+
 /**
  * Add a server at the end, or put it in place of the one saved with the same
  * id or address, so signing in again doesn't reorder the list.

@@ -16,10 +16,10 @@ import {
   useState,
 } from "react";
 import {
+  createServerUpdater,
   type KeyValueStore,
   loadServers,
   type SavedServer,
-  saveServers,
   sessionStoreFor,
   withServer,
 } from "./registry.ts";
@@ -118,29 +118,31 @@ export function ServersProvider({ children }: { children: ReactNode }) {
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
   }, [connections]);
 
+  const updateServers = useMemo(
+    () =>
+      createServerUpdater(
+        keychain,
+        async (server) => {
+          if (server.authEnabled) {
+            await authFor(server.id, new URL(server.url)).signOut();
+          }
+          auths.current.delete(`${server.id}@${server.url}`);
+        },
+        setServers,
+      ),
+    [authFor],
+  );
+
   const saveServer = useCallback(
-    async (server: SavedServer) => {
-      const next = withServer(servers ?? [], server);
-      await saveServers(keychain, next);
-      setServers(next);
-    },
-    [servers],
+    (server: SavedServer) =>
+      updateServers((current) => withServer(current, server)),
+    [updateServers],
   );
 
   const removeServer = useCallback(
-    async (serverId: string) => {
-      const connection = connections.find((c) => c.server.id === serverId);
-      await connection?.auth?.signOut();
-      const next = (servers ?? []).filter((s) => s.id !== serverId);
-      await saveServers(keychain, next);
-      for (const key of auths.current.keys()) {
-        if (key.startsWith(`${serverId}@`)) {
-          auths.current.delete(key);
-        }
-      }
-      setServers(next);
-    },
-    [connections, servers],
+    (serverId: string) =>
+      updateServers((current) => current.filter((s) => s.id !== serverId)),
+    [updateServers],
   );
 
   const value = useMemo<ServersContextValue>(
