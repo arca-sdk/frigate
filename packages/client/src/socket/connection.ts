@@ -53,6 +53,7 @@ export class FrigateSocket {
   private socket: WebSocketLike | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private attempt = 0;
+  private generation = 0;
   private running = false;
   private currentStatus: SocketStatus = "closed";
   // sends made while disconnected, latest per topic, flushed once open
@@ -75,6 +76,13 @@ export class FrigateSocket {
 
   stop(): void {
     this.running = false;
+    this.disconnect();
+    this.pending.clear();
+    this.setStatus("closed");
+  }
+
+  private disconnect(): void {
+    this.generation++;
     if (this.reconnectTimer !== null) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -88,8 +96,6 @@ export class FrigateSocket {
       socket.onerror = null;
       socket.close();
     }
-    this.pending.clear();
-    this.setStatus("closed");
   }
 
   /** Reconnect now instead of waiting out the backoff, e.g. on app resume. */
@@ -97,10 +103,7 @@ export class FrigateSocket {
     if (!this.running || this.socket?.readyState === OPEN) {
       return;
     }
-    if (this.reconnectTimer !== null) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
+    this.disconnect();
     this.attempt = 0;
     void this.connect();
   }
@@ -126,16 +129,19 @@ export class FrigateSocket {
   }
 
   private async connect(): Promise<void> {
+    const generation = this.generation;
     this.setStatus("connecting");
 
     let socket: WebSocketLike;
     try {
       socket = await this.options.createWebSocket(this.options.url);
     } catch {
-      this.scheduleReconnect();
+      if (generation === this.generation) {
+        this.scheduleReconnect();
+      }
       return;
     }
-    if (!this.running) {
+    if (generation !== this.generation) {
       socket.close();
       return;
     }

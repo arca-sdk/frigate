@@ -85,6 +85,7 @@ export class AppAuth {
   private current: StoredSession | null = null;
   private loaded = false;
   private refreshing: Promise<StoredSession> | null = null;
+  private changes = Promise.resolve();
   private readonly listeners = new Set<Listener>();
   private readonly fetchImpl: FetchLike;
   private readonly now: () => number;
@@ -103,8 +104,11 @@ export class AppAuth {
   /** Read the saved session, if any. Safe to call more than once. */
   async load(): Promise<StoredSession | null> {
     if (!this.loaded) {
-      this.current = await this.options.store.load();
-      this.loaded = true;
+      const stored = await this.options.store.load();
+      if (!this.loaded) {
+        this.current = stored;
+        this.loaded = true;
+      }
     }
     return this.current;
   }
@@ -114,20 +118,33 @@ export class AppAuth {
     return () => this.listeners.delete(listener);
   }
 
-  async signIn(
+  // Keep network responses and keychain writes in order, so a pending
+  // sign-in or refresh can't restore a session after sign-out.
+  private change<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.changes.then(operation);
+    this.changes = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
+  signIn(
     user: string,
     password: string,
     deviceName: string,
   ): Promise<StoredSession> {
-    const response = await this.post("api/auth/token", {
-      user,
-      password,
-      device_name: deviceName,
+    return this.change(async () => {
+      const response = await this.post("api/auth/token", {
+        user,
+        password,
+        device_name: deviceName,
+      });
+      if (!response.ok) {
+        throw new SignInError(signInFailure(response.status), response.status);
+      }
+      return this.accept((await response.json()) as AppToken);
     });
-    if (!response.ok) {
-      throw new SignInError(signInFailure(response.status), response.status);
-    }
-    return this.accept((await response.json()) as AppToken);
   }
 
   /** A valid access token, refreshed first when it is about to expire. */
@@ -148,20 +165,27 @@ export class AppAuth {
    * refresh.
    */
   refresh(): Promise<StoredSession> {
-    this.refreshing ??= this.doRefresh().finally(() => {
+    this.refreshing ??= this.change(() => this.doRefresh()).finally(() => {
       this.refreshing = null;
     });
     return this.refreshing;
   }
 
   /** Sign this app out on the server, then forget the session. */
-  async signOut(): Promise<void> {
-    const session = await this.load();
+  signOut(): Promise<void> {
+    return this.change(() => this.doSignOut());
+  }
+
+  private async doSignOut(): Promise<void> {
+    let session = await this.load();
     if (session === null) {
       return;
     }
 
     try {
+      if (session.accessTokenExpiresAt <= this.now()) {
+        session = await this.doRefresh();
+      }
       await this.fetchImpl(
         new Request(
           serverPath(
@@ -181,7 +205,9 @@ export class AppAuth {
       // offline: the session expires on the server after 90 unused days,
       // and the user can sign it out from Frigate's settings
     }
-    await this.end();
+    if (this.current) {
+      await this.end();
+    }
   }
 
   private async doRefresh(): Promise<StoredSession> {

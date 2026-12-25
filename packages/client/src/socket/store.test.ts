@@ -104,6 +104,20 @@ describe("TopicStore", () => {
     expect(store.get("a")).toBe(2);
     expect(listener).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps replacement listeners when old subscriptions are cleaned up", () => {
+    const store = new TopicStore();
+    const listener = vi.fn();
+    const unsubscribe = store.subscribe("a", listener);
+    const unsubscribeFeed = store.subscribeFeed(listener);
+    store.reset();
+    store.subscribe("a", listener);
+    store.subscribeFeed(listener);
+    unsubscribe();
+    unsubscribeFeed();
+    store.apply(message("a", 1));
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("jsonEqual", () => {

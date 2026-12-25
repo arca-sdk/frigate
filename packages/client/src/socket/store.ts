@@ -77,7 +77,7 @@ export function jsonEqual(a: unknown, b: unknown): boolean {
 export class TopicStore {
   private readonly values = new Map<string, unknown>();
   private readonly listeners = new Map<string, Set<Listener>>();
-  private readonly feed = new Set<(message: FeedMessage) => void>();
+  private feed = new Set<(message: FeedMessage) => void>();
   private nextId = 0;
   // The raw camera_activity text last applied, so an unchanged snapshot is
   // skipped without parsing it or diffing every camera.
@@ -129,7 +129,7 @@ export class TopicStore {
     set.add(listener);
     return () => {
       set.delete(listener);
-      if (set.size === 0) {
+      if (set.size === 0 && this.listeners.get(topic) === set) {
         this.listeners.delete(topic);
       }
     };
@@ -137,8 +137,9 @@ export class TopicStore {
 
   /** Receive every message as it arrives. */
   subscribeFeed(subscriber: (message: FeedMessage) => void): () => void {
-    this.feed.add(subscriber);
-    return () => this.feed.delete(subscriber);
+    const feed = this.feed;
+    feed.add(subscriber);
+    return () => feed.delete(subscriber);
   }
 
   /**
@@ -153,7 +154,7 @@ export class TopicStore {
   reset(): void {
     this.values.clear();
     this.listeners.clear();
-    this.feed.clear();
+    this.feed = new Set();
     this.lastActivity = null;
     this.nextId = 0;
   }

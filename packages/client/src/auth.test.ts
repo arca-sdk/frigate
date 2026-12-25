@@ -151,4 +151,32 @@ describe("AppAuth", () => {
 
     expect(store.value).toBeNull();
   });
+
+  it.each(["signIn", "refresh"])(
+    "sign-out wins over an unfinished %s",
+    async (operation) => {
+      const { auth, server, store } = setup();
+      if (operation === "refresh") {
+        await auth.signIn("bob", server.password, "Pixel");
+      }
+      const pending =
+        operation === "refresh"
+          ? auth.refresh()
+          : auth.signIn("bob", server.password, "Pixel");
+      await Promise.all([pending, auth.signOut()]);
+      expect(auth.session).toBeNull();
+      expect(store.value).toBeNull();
+      expect(server.sessions.size).toBe(0);
+    },
+  );
+
+  it("refreshes an expired access token before revoking the session", async () => {
+    const { auth, server, advance } = setup();
+    await auth.signIn("bob", server.password, "Pixel");
+    advance(61 * 60 * 1000);
+    await auth.signOut();
+    expect(server.requests.at(-1)?.headers.get("Authorization")).toBe(
+      "Bearer access-3",
+    );
+  });
 });

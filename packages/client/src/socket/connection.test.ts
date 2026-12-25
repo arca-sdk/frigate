@@ -165,6 +165,23 @@ describe("FrigateSocket", () => {
     expect(socket.status).toBe("closed");
   });
 
+  it("discards pending and connecting sockets on restart", async () => {
+    const { sockets, socket, store } = setup();
+    socket.start();
+    socket.stop();
+    socket.start();
+    await vi.advanceTimersByTimeAsync(0);
+    socket.reconnectNow();
+    await vi.advanceTimersByTimeAsync(0);
+    for (const stale of sockets.slice(0, 2)) {
+      expect(stale.readyState).toBe(3);
+      stale.receive("front/motion", "ON");
+    }
+    expect(store.get("front/motion")).toBeUndefined();
+    sockets[2]!.open();
+    expect(socket.status).toBe("open");
+  });
+
   it("reconnects at once when asked, skipping the backoff", async () => {
     const { sockets, socket } = setup();
     socket.start();
