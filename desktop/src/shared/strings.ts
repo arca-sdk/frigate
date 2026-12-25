@@ -16,6 +16,7 @@ export const strings = {
     open: "Open",
     connecting: "Connecting…",
     remove: "Remove",
+    removeFailed: "Couldn't remove this server. Try again.",
     removeConfirm: (name: string) =>
       `Remove ${name}? You'll need to sign in again if you add it back.`,
     notEncrypted: "Not encrypted",
@@ -29,7 +30,7 @@ export const strings = {
     urlLabel: "Address",
     urlPlaceholder: "frigate.local or https://frigate.example.com",
     urlHint:
-      "An address without a port uses Frigate's sign-in port, 8971. Never use port 5000.",
+      "A hostname alone uses HTTPS on port 8971. Include http:// or https:// to use the standard port for that protocol. Never use port 5000.",
     nameLabel: "Name",
     namePlaceholder: "Optional",
     submit: "Add server",
@@ -49,7 +50,7 @@ export const strings = {
   certificate: {
     untrustedTitle: "This server's certificate isn't trusted by your system",
     untrustedBody:
-      "Frigate creates its own certificate unless you give it one. If this is your server, check that the fingerprint matches before trusting it. The app will only accept this exact certificate for this server.",
+      "Frigate creates its own certificate unless you give it one. Check that the fingerprint matches before trusting it. The app will accept this certificate for this server, along with certificates your system trusts.",
     changedTitle: "This server's certificate has changed",
     changedBody:
       "The certificate doesn't match the one you trusted before. This happens when Frigate creates a new certificate, but it can also mean someone is intercepting the connection. Only trust it if you know why it changed.",

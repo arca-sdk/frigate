@@ -61,27 +61,25 @@ export class ServerStore {
   }
 
   add(server: ServerRecord): void {
-    this.servers.push({ ...server });
-    this.save();
+    this.save([...this.servers, { ...server }]);
   }
 
   update(id: string, changes: Partial<Omit<ServerRecord, "id">>): void {
-    this.servers = this.servers.map((server) =>
+    const servers = this.servers.map((server) =>
       server.id === id ? { ...server, ...changes } : server,
     );
-    this.save();
+    this.save(servers);
   }
 
   remove(id: string): void {
-    this.servers = this.servers.filter((server) => server.id !== id);
-    this.save();
+    this.save(this.servers.filter((server) => server.id !== id));
   }
 
   /** Write to a temporary file and rename it, so a crash can't leave half a file. */
-  private save(): void {
+  private save(servers: ServerRecord[]): void {
     const temporary = `${this.file}.tmp`;
     const contents = JSON.stringify(
-      { version: FILE_VERSION, servers: this.servers },
+      { version: FILE_VERSION, servers },
       null,
       2,
     );
@@ -89,6 +87,7 @@ export class ServerStore {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     fs.writeFileSync(temporary, contents, { mode: 0o600 });
     fs.renameSync(temporary, this.file);
+    this.servers = servers;
   }
 }
 
@@ -98,12 +97,16 @@ function isServerRecord(value: unknown): value is ServerRecord {
   }
 
   const record = value as Record<string, unknown>;
+  if (typeof record.url !== "string") {
+    return false;
+  }
+  const parsed = parseServerUrl(record.url);
 
   return (
     typeof record.id === "string" &&
     typeof record.name === "string" &&
-    typeof record.url === "string" &&
-    parseServerUrl(record.url).ok &&
+    parsed.ok &&
+    parsed.url === record.url &&
     (record.certificateFingerprint === null ||
       typeof record.certificateFingerprint === "string") &&
     typeof record.loginRequired === "boolean"

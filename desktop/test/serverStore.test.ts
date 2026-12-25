@@ -64,12 +64,37 @@ describe("ServerStore", () => {
     expect(store.get("a")).toBeUndefined();
   });
 
+  it("keeps the last saved records when a write fails and allows retry", () => {
+    const store = new ServerStore(file);
+    store.add(server);
+    const other = { ...server, id: "b", url: "https://other.local/" };
+
+    // A directory at the temporary file path makes writes fail even as root.
+    fs.mkdirSync(`${file}.tmp`);
+    expect(() => store.add(other)).toThrow();
+    expect(store.findByUrl(other.url)).toBeUndefined();
+    expect(() => store.update("a", { name: "Garage" })).toThrow();
+    expect(store.get("a")).toEqual(server);
+    expect(() => store.remove("a")).toThrow();
+    expect(store.list()).toEqual([server]);
+
+    fs.rmdirSync(`${file}.tmp`);
+    store.add(other);
+    expect(store.list()).toEqual([server, other]);
+  });
+
   it("skips invalid entries", () => {
     fs.writeFileSync(
       file,
       JSON.stringify({
         version: 1,
-        servers: [server, { id: "b" }, { ...server, id: "c", url: "ftp://x/" }],
+        servers: [
+          server,
+          { id: "b" },
+          { ...server, id: "c", url: "ftp://x/" },
+          { ...server, id: "d", url: "frigate.local" },
+          { ...server, id: "e", url: "https://example.com/path" },
+        ],
       }),
     );
     const store = new ServerStore(file);

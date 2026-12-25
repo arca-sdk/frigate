@@ -23,6 +23,19 @@ describe("parseServerUrl", () => {
     });
   });
 
+  it.each([
+    ["proxy.example:443", "https://proxy.example/"],
+    ["[fd00::5]:443/live", "https://[fd00::5]/live/"],
+    ["proxy.example:0443?x=1", "https://proxy.example/"],
+    ["proxy.example/live:443", "https://proxy.example:8971/live:443/"],
+    ["proxy.example?redirect=:443", "https://proxy.example:8971/"],
+  ])(
+    "distinguishes an explicit port from a path or query in %s",
+    (input, url) => {
+      expect(parseServerUrl(input)).toMatchObject({ ok: true, url });
+    },
+  );
+
   it("keeps an address with a scheme as typed", () => {
     expect(parseServerUrl("https://k3m9.example-tunnels.net")).toMatchObject({
       ok: true,

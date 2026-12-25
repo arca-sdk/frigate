@@ -1,15 +1,14 @@
 /** Checking that an address is a Frigate server before saving it. */
 
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
+import type { IncomingMessage } from "node:http";
+import https from "node:https";
+import { isIP } from "node:net";
+import tls from "node:tls";
 
 import { net, session } from "electron";
 
 import type { CertificateInfo } from "../shared/types";
-import {
-  ACCEPT_CERTIFICATE,
-  toCertificateInfo,
-  verifyCertificate,
-} from "./certificates";
 import { bareHostname } from "./serverUrl";
 
 const PROBE_TIMEOUT_MS = 10_000;
@@ -68,41 +67,23 @@ export function interpretProfile(status: number, body: unknown): ProfileResult {
  * Ask the server, as a signed-out visitor, whether it's Frigate and whether
  * it requires sign-in.
  *
- * Runs in a throwaway in-memory session, so no cookies are sent and nothing
- * is kept. When the system doesn't trust the certificate, the certificate is
- * returned for the user to decide on, unless it's the one in
- * `trustedFingerprint`.
+ * A single in-memory partition handles ordinary requests. It never gets
+ * credentials or certificate exceptions, even when several checks overlap.
  */
 export async function probeServer(
   url: string,
-  hostname: string,
   trustedFingerprint: string | null,
 ): Promise<ProbeResult> {
-  const probeSession = session.fromPartition(`probe-${randomUUID()}`);
-  let rejectedCertificate: CertificateInfo | null = null;
-  let pinUsed = false;
+  const probeSession = session.fromPartition("probe", { cache: false });
+  const loginInfo = await get(
+    probeSession,
+    url,
+    LOGIN_INFO_PATH,
+    trustedFingerprint,
+  );
 
-  probeSession.setCertificateVerifyProc((request, callback) => {
-    const result = verifyCertificate(request, hostname, trustedFingerprint);
-
-    if (result === ACCEPT_CERTIFICATE) {
-      pinUsed = true;
-    } else if (
-      request.errorCode !== 0 &&
-      bareHostname(request.hostname) === hostname
-    ) {
-      rejectedCertificate = toCertificateInfo(request.certificate);
-    }
-
-    callback(result);
-  });
-
-  const loginInfo = await get(probeSession, url, LOGIN_INFO_PATH);
-
-  if ("error" in loginInfo) {
-    return rejectedCertificate
-      ? { kind: "untrusted_certificate", certificate: rejectedCertificate }
-      : { kind: "unreachable", error: loginInfo.error };
+  if ("kind" in loginInfo) {
+    return loginInfo;
   }
 
   if ("address" in loginInfo) {
@@ -115,10 +96,15 @@ export async function probeServer(
     return { kind: "rejected", reason: "not_frigate" };
   }
 
-  const profile = await get(probeSession, url, "api/profile");
+  const profile = await get(
+    probeSession,
+    url,
+    "api/profile",
+    trustedFingerprint,
+  );
 
-  if ("error" in profile) {
-    return { kind: "unreachable", error: profile.error };
+  if ("kind" in profile) {
+    return profile;
   }
 
   if ("address" in profile) {
@@ -131,70 +117,176 @@ export async function probeServer(
     return result;
   }
 
-  return { ...result, pinnedFingerprint: pinUsed ? trustedFingerprint : null };
+  return {
+    ...result,
+    pinnedFingerprint:
+      loginInfo.pinned || profile.pinned ? trustedFingerprint : null,
+  };
 }
 
 type GetResult =
-  | { status: number; body: unknown }
-  /** A redirect, with the address to suggest instead, or null if none fits. */
+  | { status: number; body: unknown; pinned: boolean }
   | { address: string | null }
-  | { error: string };
+  | { kind: "unreachable"; error: string }
+  | { kind: "untrusted_certificate"; certificate: CertificateInfo };
 
-/**
- * GET a path under the server's base URL without following redirects.
- * Electron's fetch follows them without saying where it ended up, which would
- * save an address that isn't the one serving Frigate.
- */
-function get(
+/** Use Chromium's trust store and proxy settings first, without following redirects. */
+async function get(
   probeSession: Electron.Session,
   baseUrl: string,
   path: string,
+  trustedFingerprint: string | null,
 ): Promise<GetResult> {
   const target = `${baseUrl}${path}`;
-
-  return new Promise((resolve) => {
+  const result = await new Promise<GetResult>((resolve) => {
     const request = net.request({
       url: target,
       session: probeSession,
+      credentials: "omit",
       redirect: "manual",
     });
     const timeout = setTimeout(() => {
       request.abort();
-      resolve({ error: "timed out" });
+      resolve({ kind: "unreachable", error: "timed out" });
     }, PROBE_TIMEOUT_MS);
     const finish = (result: GetResult) => {
       clearTimeout(timeout);
       resolve(result);
     };
-
     request.on("redirect", (_status, _method, location) => {
       request.abort();
       finish({ address: redirectSuggestion(target, location, path, baseUrl) });
     });
     request.on("response", (response) => {
-      const chunks: Buffer[] = [];
-      let size = 0;
-
-      response.on("data", (chunk) => {
-        size += chunk.length;
-        if (size > MAX_BODY_BYTES) {
-          request.abort();
-          finish({ status: response.statusCode, body: null });
-          return;
-        }
-        chunks.push(chunk);
-      });
-      response.on("end", () => {
-        finish({
-          status: response.statusCode,
-          body: parseJson(Buffer.concat(chunks)),
-        });
-      });
-      response.on("error", (error: Error) => finish({ error: error.message }));
+      readBody(response, false, finish, () => request.abort());
     });
-    request.on("error", (error) => finish({ error: error.message }));
+    request.on("error", (error) =>
+      finish({ kind: "unreachable", error: error.message }),
+    );
     request.end();
   });
+
+  if (
+    !("kind" in result) ||
+    result.kind !== "unreachable" ||
+    !target.startsWith("https:") ||
+    !/^net::ERR_CERT_(AUTHORITY_INVALID|COMMON_NAME_INVALID|DATE_INVALID)$/.test(
+      result.error,
+    )
+  ) {
+    return result;
+  }
+
+  // Never bypass an outbound proxy to inspect a certificate.
+  const proxy = await probeSession.resolveProxy(target).catch(() => null);
+  if (proxy !== "DIRECT") {
+    return result;
+  }
+  return getWithPin(baseUrl, path, trustedFingerprint);
+}
+
+/**
+ * Chromium caches both accepted and rejected certificates per session.
+ * For a direct connection it rejected, inspect a fresh TLS socket and only
+ * give that same socket to HTTP after checking the exact user-approved pin.
+ */
+function getWithPin(
+  baseUrl: string,
+  path: string,
+  trustedFingerprint: string | null,
+): Promise<GetResult> {
+  const target = new URL(path, baseUrl);
+  const host = bareHostname(target.hostname);
+
+  return new Promise((resolve) => {
+    const socket = tls.connect({
+      host,
+      port: Number(target.port || 443),
+      servername: isIP(host) ? undefined : host,
+      // Authentication here is by the leaf fingerprint below. No HTTP bytes
+      // are sent while the certificate is unknown.
+      rejectUnauthorized: false,
+    });
+    const timeout = setTimeout(() => {
+      finish({ kind: "unreachable", error: "timed out" });
+    }, PROBE_TIMEOUT_MS);
+    const finish = (result: GetResult) => {
+      clearTimeout(timeout);
+      socket.destroy();
+      resolve(result);
+    };
+    const failed = (error: Error) =>
+      finish({ kind: "unreachable", error: error.message });
+    socket.on("error", failed);
+    socket.once("secureConnect", () => {
+      const peer = socket.getPeerCertificate();
+      if (!peer?.raw) {
+        finish({ kind: "unreachable", error: "No peer certificate" });
+        return;
+      }
+      const fingerprint =
+        "sha256/" + createHash("sha256").update(peer.raw).digest("base64");
+      if (fingerprint !== trustedFingerprint) {
+        finish({
+          kind: "untrusted_certificate",
+          certificate: {
+            fingerprint,
+            subjectName: String(peer.subject?.CN ?? ""),
+            issuerName: String(peer.issuer?.CN ?? ""),
+            validStart: Date.parse(peer.valid_from) / 1000,
+            validExpiry: Date.parse(peer.valid_to) / 1000,
+          },
+        });
+        return;
+      }
+
+      const request = https.get(
+        target,
+        { createConnection: () => socket },
+        (response) => {
+          const location = response.headers.location;
+          if (
+            location &&
+            [301, 302, 303, 307, 308].includes(response.statusCode ?? 0)
+          ) {
+            finish({
+              address: redirectSuggestion(target.href, location, path, baseUrl),
+            });
+            return;
+          }
+          readBody(response, true, finish, () => socket.destroy());
+        },
+      );
+      request.on("error", failed);
+    });
+  });
+}
+
+function readBody(
+  response: Electron.IncomingMessage | IncomingMessage,
+  pinned: boolean,
+  finish: (result: GetResult) => void,
+  abort: () => void,
+): void {
+  const chunks: Buffer[] = [];
+  const status = response.statusCode ?? 0;
+  let size = 0;
+
+  response.on("data", (chunk: Buffer) => {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) {
+      finish({ status, body: null, pinned });
+      abort();
+      return;
+    }
+    chunks.push(chunk);
+  });
+  response.on("end", () => {
+    finish({ status, body: parseJson(Buffer.concat(chunks)), pinned });
+  });
+  response.on("error", (error: Error) =>
+    finish({ kind: "unreachable", error: error.message }),
+  );
 }
 
 /**

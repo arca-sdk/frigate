@@ -35,6 +35,8 @@ export class FakeFrigate {
   port = 0;
   /** The certificate's SHA-256 fingerprint as openssl prints it. */
   fingerprint = "";
+  readonly requests: string[] = [];
+  beforeLoginInfo?: () => Promise<void>;
 
   constructor(private readonly mode: FakeFrigateMode = "auth") {}
 
@@ -121,10 +123,11 @@ export class FakeFrigate {
     };
   }
 
-  private handle(
+  private async handle(
     url: string,
     response: import("node:http").ServerResponse,
-  ): void {
+  ): Promise<void> {
+    this.requests.push(url);
     const json = (status: number, body: unknown) => {
       response.writeHead(status, { "Content-Type": "application/json" });
       response.end(JSON.stringify(body));
@@ -137,6 +140,7 @@ export class FakeFrigate {
     }
 
     if (url === "/api/auth/first_time_login") {
+      await this.beforeLoginInfo?.();
       json(200, { admin_first_time_login: false });
     } else if (url === "/api/profile") {
       if (this.mode === "auth") {

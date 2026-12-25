@@ -50,7 +50,10 @@ export function parseServerUrl(input: string): ParsedServerUrl {
     return { ok: false, reason: "invalid_url" };
   }
 
-  if (!hasScheme && url.port === "") {
+  // URL removes the default HTTPS port, even when the user typed :443.
+  // Look only at the authority so a port-like path or query doesn't count.
+  const [authority] = trimmed.split(/[/?#\\]/, 1);
+  if (!hasScheme && !url.port && !/:\d+$/.test(authority)) {
     url.port = String(DEFAULT_PORT);
   }
 

@@ -24,7 +24,7 @@ import {
 } from "../shared/types";
 import { probeServer, type ProbeResult } from "./probe";
 import { ServerStore } from "./serverStore";
-import { bareHostname, isExternalLink, parseServerUrl } from "./serverUrl";
+import { isExternalLink, parseServerUrl } from "./serverUrl";
 import { ServerWindows } from "./serverWindows";
 
 // Lets the end-to-end tests run against a throwaway profile.
@@ -39,6 +39,7 @@ const problems = new Map<string, ServerProblem>();
 const serverWindows = new ServerWindows(store, reportProblem);
 /** Servers being checked before their window opens. */
 const opening = new Set<string>();
+const removing = new Set<string>();
 const SLOW_CHECK_MS = 1000;
 let listWindow: BrowserWindow | null = null;
 
@@ -194,14 +195,28 @@ function registerIpc(): void {
   });
 
   ipcMain.handle(IPC.remove, async (event, id: unknown) => {
-    if (!fromServerList(event) || typeof id !== "string" || !store.get(id)) {
+    if (
+      !fromServerList(event) ||
+      typeof id !== "string" ||
+      !store.get(id) ||
+      removing.has(id)
+    ) {
       return;
     }
 
-    await serverWindows.forget(id);
-    store.remove(id);
-    problems.delete(id);
-    broadcast();
+    // Keep the record until its session is cleared so cleanup can be retried.
+    // In the meantime, neither an old probe nor a new request may open it.
+    removing.add(id);
+    try {
+      await serverWindows.forget(id);
+      store.remove(id);
+      problems.delete(id);
+    } catch {
+      problems.set(id, { kind: "remove_failed" });
+    } finally {
+      removing.delete(id);
+      broadcast();
+    }
   });
 
   ipcMain.handle(
@@ -214,6 +229,7 @@ function registerIpc(): void {
       if (
         !fromServerList(event) ||
         !server ||
+        removing.has(server.id) ||
         (problem?.kind !== "untrusted_certificate" &&
           problem?.kind !== "certificate_changed") ||
         problem.certificate.fingerprint !== fingerprint
@@ -249,14 +265,18 @@ function registerIpc(): void {
 }
 
 /**
- * Open a window on a saved server, after checking it in a throwaway session.
+ * Open a window on a saved server after a signed-out check.
  *
  * Checking first keeps a changed certificate away from the server's own
  * session: once that session rejects a certificate, Chromium won't accept it
  * there until the app restarts, even after the user trusts it.
  */
 async function openServer(server: ServerRecord): Promise<void> {
-  if (serverWindows.focusExisting(server.id) || opening.has(server.id)) {
+  if (
+    removing.has(server.id) ||
+    opening.has(server.id) ||
+    serverWindows.focusExisting(server.id)
+  ) {
     return;
   }
 
@@ -268,24 +288,19 @@ async function openServer(server: ServerRecord): Promise<void> {
   let probe: ProbeResult;
 
   try {
-    probe = await probeServer(
-      server.url,
-      bareHostname(new URL(server.url).hostname),
-      server.certificateFingerprint,
-    );
+    probe = await probeServer(server.url, server.certificateFingerprint);
   } finally {
     clearTimeout(slow);
     opening.delete(server.id);
     broadcast();
   }
 
+  if (removing.has(server.id) || !store.get(server.id)) {
+    return;
+  }
+
   switch (probe.kind) {
     case "ok": {
-      // Removed while it was being checked.
-      if (!store.get(server.id)) {
-        return;
-      }
-
       // Follow the server: auth may have been turned on or off, and a pin
       // isn't needed once the system trusts the certificate.
       const changes = {
@@ -324,7 +339,6 @@ async function addServer(request: AddServerRequest): Promise<AddServerResult> {
 
   const probe = await probeServer(
     parsed.url,
-    parsed.hostname,
     request.trustedFingerprint ?? null,
   );
 

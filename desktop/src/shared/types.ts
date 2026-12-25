@@ -29,6 +29,7 @@ export type ServerRecord = {
 
 /** Why a saved server couldn't be opened the last time we tried. */
 export type ServerProblem =
+  | { kind: "remove_failed" }
   | { kind: "unreachable"; error: string }
   | { kind: "rejected"; reason: AddServerRejection }
   | { kind: "redirected"; address: string }

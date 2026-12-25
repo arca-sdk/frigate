@@ -200,6 +200,96 @@ test("cancelling the certificate prompt saves nothing", async () => {
   expect(savedServers()).toEqual([]);
 });
 
+test("retries use one probe session and send nothing before trust", async () => {
+  const frigate = await startFrigate();
+  const electronApp = await launch();
+  const list = await electronApp.firstWindow();
+  await electronApp.evaluate(({ app }) => {
+    const counters = { sessions: 0 };
+    Object.assign(globalThis, { counters });
+    app.on("session-created", () => counters.sessions++);
+  });
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await submitServer(list, frigate.address);
+    await expect(list.locator("#add-certificate .fingerprint")).toHaveText(
+      frigate.fingerprint,
+    );
+    await list
+      .getByRole("button", { name: strings.certificate.cancel })
+      .click();
+  }
+  expect(frigate.requests).toEqual([]);
+  expect(
+    await electronApp.evaluate(
+      () =>
+        (globalThis as typeof globalThis & { counters: { sessions: number } })
+          .counters.sessions,
+    ),
+  ).toBe(1);
+  await addTrustedServer(electronApp, list, frigate, "Home");
+  expect(frigate.requests.slice(0, 2)).toEqual([
+    "/api/auth/first_time_login",
+    "/api/profile",
+  ]);
+});
+
+test("a pending certificate check cannot apply to a different address", async () => {
+  const frigate = await startFrigate();
+  const electronApp = await launch();
+  const list = await electronApp.firstWindow();
+  await list.getByLabel(strings.add.urlLabel).fill(frigate.address);
+  // Simulate an autofill change in the same turn, before IPC can reply.
+  expect(
+    await list.evaluate(() => {
+      const url = document.querySelector<HTMLInputElement>("#add-url")!;
+      const name = document.querySelector<HTMLInputElement>("#add-name")!;
+      document.getElementById("add-submit")!.click();
+      url.value = "other.local";
+      return url.disabled && name.disabled;
+    }),
+  ).toBe(true);
+  await expect(list.getByLabel(strings.add.urlLabel)).toBeEnabled();
+  await expect(list.locator("#add-certificate")).toBeEmpty();
+  await expect(list.getByLabel(strings.add.urlLabel)).toHaveValue(
+    "other.local",
+  );
+  expect(savedServers()).toEqual([]);
+});
+
+test("signed-out checks omit cookies and bypass cached responses", async () => {
+  const requests: Array<string | undefined> = [];
+  const server = http.createServer((request, response) => {
+    requests.push(request.headers.cookie);
+    response.setHeader("Set-Cookie", "session=should-not-be-sent");
+    response.setHeader("Cache-Control", "public, max-age=3600");
+    response.end(
+      JSON.stringify(
+        request.url === "/api/profile"
+          ? { username: "anonymous", role: "admin" }
+          : { admin_first_time_login: false },
+      ),
+    );
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    const electronApp = await launch();
+    const list = await electronApp.firstWindow();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await submitServer(list, `http://127.0.0.1:${port}`);
+      await expect(list.locator("#add-error")).toHaveText(
+        strings.rejections.internal_port,
+      );
+    }
+    expect(requests).toEqual([undefined, undefined, undefined, undefined]);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
 test("refuses the internal port by number and by asking the server", async () => {
   const frigate = await startFrigate("internal");
   const electronApp = await launch();
@@ -410,4 +500,79 @@ test("removing a server forgets it", async () => {
   await expect(list.locator("#empty")).toBeVisible();
   expect(savedServers()).toEqual([]);
   expect(electronApp.windows()).toHaveLength(1);
+});
+
+test("removal blocks pending and new opens until cleanup finishes", async () => {
+  const frigate = await startFrigate();
+  const electronApp = await launch();
+  const list = await electronApp.firstWindow();
+  const page = await addTrustedServer(electronApp, list, frigate, "Home");
+  await page.close();
+  const id = (await list.evaluate(() => window.servers.list()))[0].id;
+
+  // Hold the probe until forget() has closed the windows and entered clearData.
+  let resumeProbe!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    resumeProbe = resolve;
+  });
+  const started = new Promise<void>((resolve) => {
+    frigate.beforeLoginInfo = () => {
+      resolve();
+      return blocked;
+    };
+  });
+  await electronApp.evaluate(({ session }, id) => {
+    const saved = session.fromPartition(`persist:server-${id}`);
+    const clear = saved.clearData.bind(saved);
+    saved.clearData = () =>
+      new Promise<void>((resolve) => {
+        Object.assign(globalThis, { resumeCleanup: () => resolve(clear()) });
+      });
+  }, id);
+  const opening = list.evaluate((id) => window.servers.open(id), id);
+  await started;
+  const removal = list.evaluate((id) => window.servers.remove(id), id);
+  await expect
+    .poll(() => electronApp.evaluate(() => "resumeCleanup" in globalThis))
+    .toBe(true);
+  resumeProbe();
+  await opening;
+  const requestCount = frigate.requests.length;
+  await list.evaluate((id) => window.servers.open(id), id);
+  expect(frigate.requests).toHaveLength(requestCount);
+  await electronApp.evaluate(() =>
+    (
+      globalThis as typeof globalThis & { resumeCleanup: () => void }
+    ).resumeCleanup(),
+  );
+  await removal;
+  expect(savedServers()).toEqual([]);
+  expect(
+    await electronApp.evaluate(
+      ({ BrowserWindow }) => BrowserWindow.getAllWindows().length,
+    ),
+  ).toBe(1);
+});
+
+test("failed session cleanup leaves the server available for retry", async () => {
+  const frigate = await startFrigate();
+  const electronApp = await launch();
+  const list = await electronApp.firstWindow();
+  await addTrustedServer(electronApp, list, frigate, "Home");
+  const id = (await list.evaluate(() => window.servers.list()))[0].id;
+  await electronApp.evaluate(({ session }, id) => {
+    const saved = session.fromPartition(`persist:server-${id}`);
+    const clear = saved.clearData.bind(saved);
+    saved.clearData = async () => {
+      saved.clearData = clear;
+      throw new Error("Session cleanup failed");
+    };
+  }, id);
+  await list.evaluate((id) => window.servers.remove(id), id);
+  await expect(list.locator("li.server .error")).toHaveText(
+    strings.list.removeFailed,
+  );
+  expect(savedServers()).toHaveLength(1);
+  await list.evaluate((id) => window.servers.remove(id), id);
+  expect(savedServers()).toEqual([]);
 });

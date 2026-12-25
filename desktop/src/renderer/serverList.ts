@@ -136,6 +136,8 @@ function serverItem(server: ServerView): HTMLLIElement {
 
 function problemElement(serverId: string, problem: ServerProblem): HTMLElement {
   switch (problem.kind) {
+    case "remove_failed":
+      return element("p", "error", strings.list.removeFailed);
     case "untrusted_certificate":
     case "certificate_changed":
       return certificatePanel(
@@ -234,6 +236,8 @@ function certificatePanel(
 }
 
 function setBusy(busy: boolean): void {
+  urlInput.disabled = busy;
+  nameInput.disabled = busy;
   submit.disabled = busy;
   submit.textContent = busy ? strings.add.checking : strings.add.submit;
 }
@@ -261,6 +265,10 @@ async function submitAdd(request: AddServerRequest): Promise<void> {
     setBusy(false);
   }
 
+  if (urlInput.value !== request.url) {
+    return;
+  }
+
   switch (result.kind) {
     case "added":
       form.reset();
@@ -279,11 +287,15 @@ async function submitAdd(request: AddServerRequest): Promise<void> {
         certificatePanel(
           "untrusted",
           result.certificate,
-          () =>
-            void submitAdd({
-              ...request,
-              trustedFingerprint: result.certificate.fingerprint,
-            }),
+          () => {
+            if (urlInput.value === request.url) {
+              void submitAdd({
+                url: request.url,
+                name: nameInput.value,
+                trustedFingerprint: result.certificate.fingerprint,
+              });
+            }
+          },
           clearAddFeedback,
         ),
       );

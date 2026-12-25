@@ -17,19 +17,19 @@ the same as a browser would, so:
 ```
 Server list (local page, preload bridge) ──IPC──▶ main process ──▶ servers.json
                                                       │
-                                                      ├─ check: throwaway session ──▶ server
+                                                      ├─ signed-out check ──▶ server
                                                       └─ window per server: persistent
                                                          session, no preload ──▶ server's UI
 ```
 
 ## Adding a server
 
-An address without a scheme gets `https://` and Frigate's sign-in port, 8971, so
-`frigate.local` becomes `https://frigate.local:8971/`. An address with a scheme keeps its
-port, for servers behind a reverse proxy.
+A hostname alone uses HTTPS on Frigate's sign-in port, 8971. For example,
+`frigate.local` becomes `https://frigate.local:8971/`. The app respects explicit ports.
+Both `proxy.example:443` and `https://proxy.example` use HTTPS on port 443.
 
-Before saving, the app asks the server two things as a signed-out visitor, in a session
-that is thrown away afterwards:
+Before saving, the app checks two endpoints as a signed-out visitor. Checks share one
+in-memory session with caching disabled. They omit cookies and other credentials.
 
 1. `GET api/auth/first_time_login`, which Frigate answers without sign-in on every port.
    Anything else isn't Frigate.
@@ -58,11 +58,17 @@ To compare the fingerprint with the server's certificate (the self-signed one li
 docker exec frigate openssl x509 -noout -fingerprint -sha256 -in /config/tls/fullchain.pem
 ```
 
-When the certificate changes, the app stops and shows the new fingerprint with a warning
-before trusting it. This is caught by the check before a window opens. If the certificate
-changes while a window is open, that window's session has already turned it down, and
-Chromium keeps that decision for the session until the app restarts, so the app asks for a
-restart after you trust it.
+If a pinned certificate is replaced by one the system trusts, the next check accepts it
+and clears the pin without a warning. If the replacement is also untrusted, the app shows
+its new fingerprint and asks you to verify it before opening a window. If an open window
+already rejected that certificate, the app asks for a restart after you trust it because
+Chromium caches the rejection for that session.
+
+The shared check session uses Chromium's normal certificate checks. For a self-signed
+server, the app checks the fingerprint on a fresh TLS connection and sends an HTTP
+request on that connection only if the fingerprint matches the pin. This requires a
+direct connection to the server or its reverse proxy. When the system routes requests
+through an outbound proxy, the certificate must be trusted by the system.
 
 ## Server windows
 
