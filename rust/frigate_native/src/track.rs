@@ -43,7 +43,10 @@ pub fn box_distance(detection: [[f64; 2]; 2], estimate: [[f64; 2]; 2]) -> f64 {
     let width_ratio = ratio_minus_one(estimate_dim[0], detection_dim[0]);
     let height_ratio = ratio_minus_one(estimate_dim[1], detection_dim[1]);
 
-    (dx * dx + dy * dy + width_ratio * width_ratio + height_ratio * height_ratio).sqrt()
+    // Keep the order of these four terms in sync with the Python fallback.
+    let squared_distance =
+        dx * dx + dy * dy + width_ratio * width_ratio + height_ratio * height_ratio;
+    squared_distance.sqrt()
 }
 
 #[inline]
