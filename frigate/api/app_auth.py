@@ -146,10 +146,17 @@ def app_sign_in(request: Request, body: AppTokenPasswordBody):
         failed_logins.record(body.user, time.time(), known=True)
         return JSONResponse(content=SIGN_IN_FAILED_RESPONSE, status_code=401)
 
-    role = _role_for(request, db_user)
     session, refresh_token = app_sessions.create(
         db_user.username, body.device_name.strip() or "App"
     )
+    # A password change or deletion may have revoked sessions between
+    # verification and the insert. Later revocations include this row.
+    current = User.get_or_none(User.username == db_user.username)
+    if current is None or current.password_hash != db_user.password_hash:
+        app_sessions.remove(session.id)
+        return JSONResponse(content=SIGN_IN_FAILED_RESPONSE, status_code=401)
+
+    role = _role_for(request, current)
     logger.info("%s signed in to an app on %s", db_user.username, session.name)
 
     # as with /login, the first admin sign-in retires the first-time help

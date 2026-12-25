@@ -15,7 +15,10 @@ from unittest.mock import patch
 from httpx import Response
 from pydantic import BaseModel, TypeAdapter
 
+from frigate.api.auth import hash_password
 from frigate.api.defs.response.app_session_response import (
+    AppSessionResponse,
+    AppTokenResponse,
     ProfileResponse,
     ServerInfoResponse,
 )
@@ -25,7 +28,14 @@ from frigate.api.defs.response.review_response import (
     ReviewSegmentWithStatusResponse,
 )
 from frigate.const import JWT_SECRET_ENV_VAR
-from frigate.models import Event, Recordings, ReviewSegment, UserReviewStatus
+from frigate.models import (
+    AppSession,
+    Event,
+    Recordings,
+    ReviewSegment,
+    User,
+    UserReviewStatus,
+)
 from frigate.review.maintainer import PendingReviewSegment
 from frigate.review.types import SeverityEnum
 from frigate.test.http_api.base_http_test import AuthTestClient, BaseTestHttp
@@ -69,7 +79,9 @@ def assert_no_undeclared_keys(test: BaseTestHttp, model: Any, item: Any) -> None
 @patch.dict(os.environ, {JWT_SECRET_ENV_VAR: "test-secret"})
 class TestResponseContracts(BaseTestHttp):
     def setUp(self):
-        super().setUp([Event, Recordings, ReviewSegment, UserReviewStatus])
+        super().setUp(
+            [AppSession, Event, Recordings, ReviewSegment, User, UserReviewStatus]
+        )
         self.app = super().create_app()
         self.client = AuthTestClient(self.app)
 
@@ -93,6 +105,26 @@ class TestResponseContracts(BaseTestHttp):
         resp = self.client.get("/info")
 
         assert_matches(self, ServerInfoResponse, resp)
+
+    def test_app_session(self):
+        User.create(
+            username="admin",
+            role="admin",
+            password_hash=hash_password("test-password", iterations=10),
+            notification_tokens=[],
+        )
+        login = self.client.post(
+            "/auth/token",
+            json={"user": "admin", "password": "test-password", "device_name": "Phone"},
+        )
+        assert_matches(self, AppTokenResponse, login)
+        refresh = self.client.post(
+            "/auth/token/refresh", json={"refresh_token": login.json()["refresh_token"]}
+        )
+        assert_matches(self, AppTokenResponse, refresh)
+        sessions = self.client.get("/auth/sessions")
+        assert_matches(self, AppSessionResponse, sessions, many=True)
+        self.assertEqual(len(sessions.json()), 1)
 
     def test_profile(self):
         resp = self.client.get("/profile")

@@ -249,6 +249,37 @@ class TestAppAuth(BaseTestHttp):
         self.assertEqual(self._auth(body["access_token"]).status_code, 401)
         self.assertEqual(self._refresh(body["refresh_token"]).status_code, 401)
 
+    def test_password_change_during_sign_in_rejects_old_credentials(self):
+        create = app_sessions.create
+
+        def change_password_then_create(username, name):
+            User.update(
+                password_hash=hash_password("new-password", iterations=10)
+            ).where(User.username == username).execute()
+            app_sessions.remove_for_user(username)
+            return create(username, name)
+
+        with patch.object(app_sessions, "create", change_password_then_create):
+            self.assertEqual(self._sign_in().status_code, 401)
+
+        self.assertEqual(AppSession.select().count(), 0)
+        self.assertEqual(self._sign_in(password="new-password").status_code, 200)
+
+    def test_startup_password_reset_only_revokes_admin_sessions(self):
+        from frigate.app import FrigateApp
+
+        self._add_user("admin", "admin")
+        admin = self._sign_in(user="admin").json()
+        other = self._sign_in().json()
+        self.assertEqual(self._auth(admin["access_token"]).status_code, 202)
+        self.app.frigate_config.auth.reset_admin_password = True
+        with patch("frigate.app.logger"):
+            FrigateApp.init_auth(MagicMock(config=self.app.frigate_config))
+
+        self.assertEqual(self._auth(admin["access_token"]).status_code, 401)
+        self.assertEqual(self._refresh(admin["refresh_token"]).status_code, 401)
+        self.assertEqual(self._auth(other["access_token"]).status_code, 202)
+
     def test_deleting_a_user_signs_out_their_apps(self):
         body = self._sign_in().json()
 

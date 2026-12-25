@@ -15,6 +15,7 @@ import uvicorn
 from peewee import SqliteDatabase
 from peewee_migrate import Router
 
+from frigate.api.app_session_store import app_sessions
 from frigate.api.auth import hash_password
 from frigate.api.fastapi_app import create_fastapi_app
 from frigate.camera import CameraMetrics, PTZMetrics
@@ -627,6 +628,7 @@ class FrigateApp:
                     password_hash=password_hash,
                     notification_tokens=[],
                 ).execute()
+                app_sessions.remove_for_user("admin")
 
                 logger.info("********************************************************")
                 logger.info("********************************************************")

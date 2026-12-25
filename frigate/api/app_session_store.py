@@ -186,7 +186,8 @@ class AppSessionStore:
     def forget_cached(self) -> None:
         """Make /auth read sessions again, after a session or user changed."""
         with self._cache_lock:
-            self._cache.clear()
+            # Lookups already in progress can only populate the old cache.
+            self._cache = {}
 
     def active(self, session_id: str, roles: set[str]) -> ActiveSession | None:
         """Look up a session for /auth, with the holder's current role.
@@ -195,7 +196,8 @@ class AppSessionStore:
         """
         now = time.monotonic()
         with self._cache_lock:
-            cached = self._cache.get(session_id)
+            cache = self._cache
+            cached = cache.get(session_id)
             if cached is not None and cached[0] > now:
                 return cached[1]
 
@@ -215,7 +217,7 @@ class AppSessionStore:
             )
 
         with self._cache_lock:
-            self._cache[session_id] = (now + LOOKUP_CACHE_TTL_S, active)
+            cache[session_id] = (now + LOOKUP_CACHE_TTL_S, active)
         return active
 
 

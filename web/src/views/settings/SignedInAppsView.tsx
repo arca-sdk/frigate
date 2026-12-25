@@ -93,7 +93,7 @@ export default function SignedInAppsView(_props: SettingsPageProps) {
     );
   }
 
-  if (!sessions || !config) {
+  if (!sessions) {
     return <ActivityIndicator />;
   }
 
@@ -109,7 +109,7 @@ export default function SignedInAppsView(_props: SettingsPageProps) {
           </p>
         </div>
 
-        {!config.auth.enabled && (
+        {config?.auth.enabled === false && (
           <p className="text-sm text-muted-foreground">
             {t("signedInApps.authDisabled")}
           </p>
