@@ -21,6 +21,9 @@ jobs:
   amd64_build:
     runs-on: ubuntu-22.04
     name: AMD64 Build
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -45,6 +48,9 @@ jobs:
   smoke_test:
     runs-on: ubuntu-22.04
     name: AMD64 Smoke Test
+    permissions:
+      contents: read
+      packages: read
     needs:
       - amd64_build
     steps:
@@ -424,6 +430,9 @@ jobs:
   arm64_build:
     runs-on: ubuntu-22.04-arm
     name: ARM Build
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -459,6 +468,9 @@ jobs:
   jetson_jp6_build:
     runs-on: ubuntu-22.04-arm
     name: Jetson Jetpack 6
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Check out code
         uses: actions/checkout@v7
@@ -488,6 +500,9 @@ jobs:
   amd64_extra_builds:
     runs-on: ubuntu-22.04
     name: AMD64 Extra Build
+    permissions:
+      contents: read
+      packages: write
     needs:
       - amd64_build
     steps:
@@ -529,6 +544,9 @@ jobs:
   arm64_extra_builds:
     runs-on: ubuntu-22.04-arm
     name: ARM Extra Build
+    permissions:
+      contents: read
+      packages: write
     needs:
       - arm64_build
     steps:
@@ -554,6 +572,9 @@ jobs:
   synaptics_build:
     runs-on: ubuntu-22.04-arm
     name: Synaptics Build
+    permissions:
+      contents: read
+      packages: write
     needs:
       - arm64_build
     steps:
@@ -581,6 +602,8 @@ jobs:
   assemble_default_build:
     runs-on: ubuntu-22.04
     name: Assemble and push default build
+    permissions:
+      packages: write
     needs:
       - amd64_build
       - arm64_build
