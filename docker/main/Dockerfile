@@ -351,7 +351,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && pip3 install --no-deps --target /native /wheels/*.whl
 
 
-# Frigate deps with Node.js and NPM for devcontainer
+# Frigate deps with Node.js and pnpm for devcontainer
 FROM deps AS devcontainer
 ARG PIP_BREAK_SYSTEM_PACKAGES
 
@@ -379,7 +379,7 @@ RUN curl -SLO https://deb.nodesource.com/nsolid_setup_deb.sh && \
     ./nsolid_setup_deb.sh 20 && \
     apt-get install nodejs -y \
     && rm -rf /var/lib/apt/lists/* \
-    && npm install -g npm@10
+    && npm install --global pnpm@12.14.0
 
 WORKDIR /workspace/frigate
 

@@ -8,11 +8,12 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "generate": "node scripts/generate.ts",
+    "generate": "jiti scripts/generate.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
+    "jiti": "2.6.1",
     "json-schema-to-typescript": "^16.0.0",
     "openapi-typescript": "^7.13.0",
     "typescript": "^6.0.3"
