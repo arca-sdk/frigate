@@ -6,6 +6,7 @@ import path from "node:path";
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   shell,
@@ -59,20 +60,33 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
-  void app.whenReady().then(() => {
-    store.load();
-    registerIpc();
-    Menu.setApplicationMenu(buildMenu());
+  void app
+    .whenReady()
+    .then(start)
+    .catch(() => {
+      // Never open an editable empty list over a store we couldn't read.
+      dialog.showErrorBox(strings.appName, strings.startupFailed);
+      app.quit();
+    });
+}
 
-    // With a single server, go straight to it; the list stays in the menu.
-    const servers = store.list();
+async function start(): Promise<void> {
+  store.load();
+  registerIpc();
+  Menu.setApplicationMenu(buildMenu());
 
-    if (servers.length === 1) {
-      void openServer(servers[0]);
-    } else {
-      showServerList();
-    }
-  });
+  // With a single server, go straight to it; the list stays in the menu.
+  const servers = store.list();
+  if (servers.length !== 1) {
+    showServerList();
+    return;
+  }
+
+  try {
+    await openServer(servers[0]);
+  } catch {
+    reportProblem(servers[0].id, { kind: "open_failed" });
+  }
 }
 
 function showServerList(): void {
@@ -295,7 +309,17 @@ async function openServer(server: ServerRecord): Promise<void> {
     broadcast();
   }
 
-  if (removing.has(server.id) || !store.get(server.id)) {
+  const current = store.get(server.id);
+  if (!current || removing.has(server.id)) {
+    return;
+  }
+
+  // Trust may have saved a new pin while this check still used the old one.
+  // Discard the old result, including any prompt, before updating the store.
+  if (current.certificateFingerprint !== server.certificateFingerprint) {
+    if (problems.get(server.id)?.kind !== "restart_required") {
+      await openServer(current);
+    }
     return;
   }
 

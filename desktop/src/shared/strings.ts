@@ -5,6 +5,8 @@
  */
 export const strings = {
   appName: "Frigate",
+  startupFailed:
+    "Frigate couldn't start. Check access to the saved server list and try again.",
   menu: {
     file: "File",
     servers: "Servers",
@@ -14,6 +16,9 @@ export const strings = {
     title: "Servers",
     empty: "Add a Frigate server to get started.",
     open: "Open",
+    openFailed:
+      "Couldn't open this server. Check that Frigate can save changes and try again.",
+    actionFailed: "Couldn't complete the server action. Try again.",
     connecting: "Connecting…",
     remove: "Remove",
     removeFailed: "Couldn't remove this server. Try again.",
@@ -34,6 +39,8 @@ export const strings = {
     nameLabel: "Name",
     namePlaceholder: "Optional",
     submit: "Add server",
+    failed:
+      "Couldn't add this server. Check that Frigate can save changes and try again.",
     checking: "Checking…",
   },
   rejections: {

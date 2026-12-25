@@ -152,6 +152,37 @@ test("reopens the only server directly, with its certificate still trusted", asy
   await expect(first).toHaveURL(`https://${frigate.address}/`);
 });
 
+test("failed saves keep the add form and show startup errors in the list", async () => {
+  const frigate = await startFrigate();
+  let electronApp = await launch();
+  const list = await electronApp.firstWindow();
+  const temporary = path.join(userData, "servers.json.tmp");
+  fs.mkdirSync(temporary);
+  await submitServer(list, frigate.address, "Home");
+  await list.getByRole("button", { name: strings.certificate.trust }).click();
+  await expect(list.locator("#add-error")).toHaveText(strings.add.failed);
+  await expect(list.getByLabel(strings.add.urlLabel)).toHaveValue(
+    frigate.address,
+  );
+  await expect(list.getByLabel(strings.add.nameLabel)).toHaveValue("Home");
+  expect(savedServers()).toEqual([]);
+
+  fs.rmdirSync(temporary);
+  await addTrustedServer(electronApp, list, frigate, "Home");
+  await electronApp.close();
+  fs.mkdirSync(temporary);
+  electronApp = await launch();
+  const startup = await electronApp.firstWindow();
+  await expect(startup.locator("li.server .error")).toHaveText(
+    strings.list.openFailed,
+  );
+  await startup.getByRole("button", { name: strings.list.open }).click();
+  await expect(startup.locator("#list-error")).toHaveText(
+    strings.list.actionFailed,
+  );
+  expect(savedServers()).toHaveLength(1);
+});
+
 test("shows the list when the only server is slow to answer at startup", async () => {
   const frigate = await startFrigate();
   let electronApp = await launch();
@@ -423,6 +454,32 @@ test("asks for a restart when an open window already turned the certificate down
     item.getByRole("button", { name: strings.certificate.restart }),
   ).toBeVisible();
   expect(electronApp.windows()).toHaveLength(1);
+});
+
+test("trust during a retry opens the server with the new pin", async () => {
+  const frigate = await startFrigate();
+  const electronApp = await launch();
+  const list = await electronApp.firstWindow();
+  const page = await addTrustedServer(electronApp, list, frigate, "Home");
+  await page.close();
+  await frigate.restartWithNewCertificate();
+  await list.getByRole("button", { name: strings.list.open }).click();
+  await expect(list.locator("li.server .fingerprint")).toHaveText(
+    frigate.fingerprint,
+  );
+
+  // Send both requests in order before the first TLS handshake can finish.
+  await list.evaluate(async () => {
+    const { id, problem } = (await window.servers.list())[0];
+    if (problem?.kind !== "certificate_changed")
+      throw new Error("Missing prompt");
+    await Promise.all([
+      window.servers.open(id),
+      window.servers.trustCertificate(id, problem.certificate.fingerprint),
+    ]);
+  });
+  await expect(list.locator("li.server .certificate")).toHaveCount(0);
+  await expect.poll(() => electronApp.windows().length).toBe(2);
 });
 
 test("reports a saved server that has gone away", async () => {

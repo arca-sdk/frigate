@@ -20,6 +20,7 @@ declare global {
 const api = window.servers;
 
 const list = byId<HTMLUListElement>("servers");
+const listError = byId<HTMLParagraphElement>("list-error");
 const empty = byId<HTMLParagraphElement>("empty");
 const form = byId<HTMLFormElement>("add-form");
 const urlInput = byId<HTMLInputElement>("add-url");
@@ -84,6 +85,16 @@ function renderServers(servers: ServerView[]): void {
   empty.hidden = servers.length > 0;
 }
 
+async function runListAction(action: Promise<void>): Promise<void> {
+  listError.hidden = true;
+  try {
+    await action;
+  } catch {
+    listError.textContent = strings.list.actionFailed;
+    listError.hidden = false;
+  }
+}
+
 function serverItem(server: ServerView): HTMLLIElement {
   const item = element("li", "server");
   item.dataset.serverId = server.id;
@@ -118,14 +129,14 @@ function serverItem(server: ServerView): HTMLLIElement {
   const open = button(
     server.checking ? strings.list.connecting : strings.list.open,
     "primary",
-    () => void api.open(server.id),
+    () => void runListAction(api.open(server.id)),
   );
   open.disabled = server.checking;
   actions.append(open);
   actions.append(
     button(strings.list.remove, "danger", () => {
       if (window.confirm(strings.list.removeConfirm(server.name))) {
-        void api.remove(server.id);
+        void runListAction(api.remove(server.id));
       }
     }),
   );
@@ -136,6 +147,8 @@ function serverItem(server: ServerView): HTMLLIElement {
 
 function problemElement(serverId: string, problem: ServerProblem): HTMLElement {
   switch (problem.kind) {
+    case "open_failed":
+      return element("p", "error", strings.list.openFailed);
     case "remove_failed":
       return element("p", "error", strings.list.removeFailed);
     case "untrusted_certificate":
@@ -144,7 +157,9 @@ function problemElement(serverId: string, problem: ServerProblem): HTMLElement {
         problem.kind === "certificate_changed" ? "changed" : "untrusted",
         problem.certificate,
         () =>
-          void api.trustCertificate(serverId, problem.certificate.fingerprint),
+          void runListAction(
+            api.trustCertificate(serverId, problem.certificate.fingerprint),
+          ),
       );
     case "restart_required": {
       const panel = element("div", "problem");
@@ -153,7 +168,7 @@ function problemElement(serverId: string, problem: ServerProblem): HTMLElement {
         button(
           strings.certificate.restart,
           "primary",
-          () => void api.restart(),
+          () => void runListAction(api.restart()),
         ),
       );
       return panel;
@@ -261,6 +276,11 @@ async function submitAdd(request: AddServerRequest): Promise<void> {
 
   try {
     result = await api.add(request);
+  } catch {
+    if (urlInput.value === request.url) {
+      showAddError(strings.add.failed);
+    }
+    return;
   } finally {
     setBusy(false);
   }
@@ -313,4 +333,4 @@ urlInput.addEventListener("input", clearAddFeedback);
 
 setStaticText();
 api.onChanged(renderServers);
-void api.list().then(renderServers);
+void runListAction(api.list().then(renderServers));
