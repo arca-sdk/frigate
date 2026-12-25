@@ -29,6 +29,12 @@ class TestNorfairDistance(unittest.TestCase):
         d = distance(self.detection, self.estimate)
         self.assertTrue(math.isfinite(d))
 
+    def test_distance_rounds_like_native(self) -> None:
+        """Pairwise summation gives a result one float lower for these boxes."""
+        detection = np.array([[0, 0], [4, 19]])
+        estimate = np.array([[0.0, 0.0], [3.0, 18.0]])
+        self.assertEqual(distance(detection, estimate), 0.3808697000222802)
+
     def test_inf_estimate_corner_does_not_return_nan(self) -> None:
         estimate = np.array([[np.inf, 400.0], [860.0, 520.0]])
         d = distance(self.detection, estimate)

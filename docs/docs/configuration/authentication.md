@@ -120,6 +120,30 @@ auth:
 </TabItem>
 </ConfigTabs>
 
+## Signed-in apps
+
+Apps with their own interface, such as the Frigate mobile app, don't use the login cookie. They sign in once with a username and password and then stay signed in: Frigate gives each app a refresh token, which it trades for access tokens that last an hour. The session length setting above doesn't apply to them.
+
+An app stays signed in until one of these happens:
+
+- You sign it out under <NavPath path="Settings > Signed-in apps" />, which lists every app signed in to your account. Its access stops at once.
+- The user's password changes, or the user is deleted. This signs out every app on the account.
+- The app goes 90 days without being used.
+
+When an admin changes a user's role, that user's apps pick up the new role within seconds.
+
+### Building an app
+
+An app reaches Frigate on the authenticated port (`8971`) and follows these steps:
+
+1. `GET /api/info` needs no sign-in. It returns `api_version` and `api_min_version`, the range of API versions the server supports, and `auth_enabled`. An app built for an API version outside that range should ask the user to update the app or the server.
+2. `POST /api/auth/token` with `{"user": "...", "password": "...", "device_name": "Pixel 9"}` signs in. The device name is shown in the list of signed-in apps. The response has an `access_token`, its lifetime in `expires_in` seconds, and a `refresh_token`. Store the refresh token securely.
+3. Send `Authorization: Bearer <access_token>` with every request, including websocket upgrades and requests for images and video.
+4. `POST /api/auth/token/refresh` with `{"refresh_token": "..."}` returns new tokens, including a new refresh token that replaces the old one. Send one refresh at a time. A replaced refresh token is accepted again for one minute, so a refresh whose response was lost can be retried; after that, using it signs the app out.
+5. `DELETE /api/auth/sessions/<session_id>` signs the app out.
+
+A `401` from a refresh means the app was signed out and has to sign in again. Failed sign-ins count toward the [login failure rate limit](#login-failure-rate-limiting).
+
 ## JWT Token Secret
 
 The JWT token secret needs to be kept secure. Anyone with this secret can generate valid JWT tokens to authenticate with Frigate. This should be a cryptographically random string of at least 64 characters.

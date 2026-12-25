@@ -77,11 +77,13 @@ def distance(detection: np.ndarray, estimate: np.ndarray) -> float:
     width_ratio = widths[1] / widths[0] - 1.0
     height_ratio = heights[1] / heights[0] - 1.0
 
-    # change vector is relative x,y change and w,h ratio
-    change = np.append(distance, np.array([width_ratio, height_ratio]))
-
-    # calculate euclidean distance of the change vector
-    return float(np.linalg.norm(change))
+    # Match box_distance's addition order. BLAS can round the four-term
+    # dot product in np.linalg.norm differently depending on the CPU.
+    dx, dy = distance
+    squared_distance = (
+        dx * dx + dy * dy + width_ratio * width_ratio + height_ratio * height_ratio
+    )
+    return float(np.sqrt(squared_distance))
 
 
 def frigate_distance(detection: Detection, tracked_object: TrackedObject) -> float:

@@ -3,7 +3,7 @@
 from fastapi import Request
 
 from frigate.api.auth import get_current_user, hash_password, verify_password
-from frigate.models import Event, Recordings, ReviewSegment, User
+from frigate.models import AppSession, Event, Recordings, ReviewSegment, User
 from frigate.test.http_api.base_http_test import AuthTestClient, BaseTestHttp
 
 # Config carrying a custom role, which is the class of user the literal
@@ -27,7 +27,8 @@ NEW_PASSWORD = "AttackerChosenPassword123!"
 
 class TestUpdatePasswordAccess(BaseTestHttp):
     def setUp(self):
-        super().setUp([Event, ReviewSegment, Recordings, User])
+        # a password change signs the user's apps out
+        super().setUp([AppSession, Event, ReviewSegment, Recordings, User])
         self.minimal_config = _CUSTOM_ROLE_CONFIG
         self.app = super().create_app()
         User.insert(

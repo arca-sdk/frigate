@@ -89,6 +89,10 @@ export const settingsViewGroups = [
     views: ["users", "roles"],
   },
   {
+    label: "signedInApps",
+    views: ["signedInApps"],
+  },
+  {
     label: "notifications",
     views: ["notifications"],
   },
@@ -121,5 +125,6 @@ export const allSettingsViews: SettingsType[] = [
 /** Sections a viewer may open. Everything else is admin only. */
 export const ALLOWED_VIEWS_FOR_VIEWER: SettingsType[] = [
   "uiSettings",
+  "signedInApps",
   "notifications",
 ];

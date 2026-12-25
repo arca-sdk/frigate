@@ -11,8 +11,11 @@ core
 *.db
 *.ts
 
+node_modules/
 web/dist/
 web/node_modules/
 web/.npm
+packages/*/node_modules/
+relay/node_modules/
 
 rust/frigate_native/target/

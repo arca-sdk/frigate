@@ -49,6 +49,7 @@ import UiSettingsView from "@/views/settings/UiSettingsView";
 import ProfilesView from "@/views/settings/ProfilesView";
 import FrigatePlusSettingsView from "@/views/settings/FrigatePlusSettingsView";
 import RemoteAccessSettingsView from "@/views/settings/RemoteAccessSettingsView";
+import SignedInAppsView from "@/views/settings/SignedInAppsView";
 import MediaSyncSettingsView from "@/views/settings/MediaSyncSettingsView";
 import RegionGridSettingsView from "@/views/settings/RegionGridSettingsView";
 import Go2RtcStreamsSettingsView from "@/views/settings/Go2RtcStreamsSettingsView";
@@ -301,6 +302,7 @@ const SECTION_VIEWS = {
   roles: RolesView,
   notifications: NotificationsSettingsPage,
   remoteAccess: RemoteAccessSettingsView,
+  signedInApps: SignedInAppsView,
   frigateplus: FrigatePlusSettingsView,
   mediaSync: MediaSyncSettingsView,
   regionGrid: RegionGridSettingsView,

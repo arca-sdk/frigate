@@ -15,6 +15,7 @@
     "detectorsAndModel": "Detectors and model - Frigate",
     "notifications": "Notification Settings - Frigate",
     "remoteAccess": "Remote Access - Frigate",
+    "signedInApps": "Signed-in Apps - Frigate",
     "maintenance": "Maintenance - Frigate",
     "profiles": "Profiles - Frigate"
   },
@@ -114,6 +115,7 @@
     "enrichments": "Enrichments",
     "users": "Users",
     "roles": "Roles",
+    "signedInApps": "Signed-in apps",
     "notifications": "Notifications",
     "remoteAccess": "Remote access",
     "triggers": "Triggers",
@@ -1400,6 +1402,26 @@
       "serving": "Shared on your tailnet",
       "servingOn": "Shared on {{tailnet}}",
       "signOut": "Sign out of Tailscale"
+    }
+  },
+  "signedInApps": {
+    "title": "Signed-in Apps",
+    "description": "Apps such as the Frigate mobile app stay signed in to your account until you sign them out here, change your password, or leave them unused for 90 days.",
+    "authDisabled": "Authentication is turned off, so apps connect without signing in.",
+    "listTitle": "Apps signed in to your account",
+    "empty": "No apps are signed in to your account.",
+    "loadError": "Could not load your signed-in apps.",
+    "signedIn": "Signed in {{time}}",
+    "lastUsed": "Last active {{time}}",
+    "signOut": "Sign out",
+    "signOutApp": "Sign out {{name}}",
+    "confirm": {
+      "title": "Sign out {{name}}?",
+      "desc": "The app stops working until someone signs in on it again."
+    },
+    "toast": {
+      "signedOut": "Signed out {{name}}",
+      "error": "The app could not be signed out"
     }
   },
   "triggers": {

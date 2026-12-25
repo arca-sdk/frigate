@@ -1,0 +1,22 @@
+{
+  "name": "@frigate/client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Connects an app to a Frigate server: sign-in, API calls, live updates",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@frigate/contracts": "workspace:*",
+    "openapi-fetch": "^0.17.0"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.5"
+  }
+}

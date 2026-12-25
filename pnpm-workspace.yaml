@@ -1,0 +1,38 @@
+packages:
+  - web
+  - mobile
+  - packages/*
+
+# Dependencies whose install scripts may run. Anything else is skipped.
+allowBuilds:
+  esbuild: true
+  # its postinstall only checks the native binding, which ships as an
+  # optional platform package
+  "@swc/core": false
+
+minimumReleaseAgeExclude:
+  - "@expo/cli@58.1.11"
+  - "@expo/schema-utils@58.0.2"
+  - babel-preset-expo@58.0.17
+  - expo-modules-core@58.0.22
+  - expo-modules-jsi@58.0.15
+  - expo@58.0.14
+  - expo-router@58.0.23
+  - expo-splash-screen@58.0.10
+  - expo-build-properties@58.0.11
+
+overrides:
+  # pinned to the version patches/ applies to
+  "@radix-ui/react-compose-refs": 1.1.2
+  "@radix-ui/react-popper": 1.2.8
+  "@radix-ui/react-slot": 1.4.0
+
+patchedDependencies:
+  # stabilizes useComposedRefs, whose unstable ref callbacks loop forever
+  # under React 19: https://github.com/radix-ui/primitives/issues/3799
+  "@radix-ui/react-compose-refs@1.1.2": patches/@radix-ui__react-compose-refs@1.1.2.patch
+
+peerDependencyRules:
+  allowedVersions:
+    # generates the contracts fine with TypeScript 6; its range predates it
+    openapi-typescript>typescript: "6"

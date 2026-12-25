@@ -27,7 +27,7 @@ export default defineConfig({
   },
 
   webServer: {
-    command: "npx vite preview --port 4173",
+    command: "pnpm exec vite preview --port 4173",
     port: 4173,
     cwd: webRoot,
     reuseExistingServer: !process.env.CI,

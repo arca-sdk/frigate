@@ -39,13 +39,18 @@ from frigate.api.defs.request.app_body import (
     GenAIProbeBody,
     MediaSyncBody,
 )
+from frigate.api.defs.response.app_session_response import ServerInfoResponse
 from frigate.api.defs.tags import Tags
 from frigate.config import FrigateConfig, GenAIConfig, GenAIProviderEnum
 from frigate.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateTopic,
 )
-from frigate.const import REDACTED_CREDENTIAL_SENTINEL
+from frigate.const import (
+    API_MIN_VERSION,
+    API_VERSION,
+    REDACTED_CREDENTIAL_SENTINEL,
+)
 from frigate.ffmpeg_presets import FFMPEG_HWACCEL_VAAPI, _gpu_selector
 from frigate.genai import PROVIDERS, load_providers
 from frigate.jobs.media_sync import (
@@ -117,6 +122,26 @@ def config_schema(request: Request):
 )
 def version():
     return VERSION
+
+
+@router.get(
+    "/info",
+    response_model=ServerInfoResponse,
+    dependencies=[Depends(allow_public())],
+    summary="Server info for apps",
+    description=(
+        "What an app needs before signing in: the API version range this "
+        "server supports, and whether it requires sign-in. An app should refuse "
+        "to connect when its own API version is outside "
+        "`api_min_version`..`api_version`."
+    ),
+)
+def server_info(request: Request):
+    return ServerInfoResponse(
+        api_version=API_VERSION,
+        api_min_version=API_MIN_VERSION,
+        auth_enabled=request.app.frigate_config.auth.enabled,
+    )
 
 
 @router.get("/stats", dependencies=[Depends(allow_any_authenticated())])

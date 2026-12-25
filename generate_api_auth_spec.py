@@ -49,6 +49,7 @@ from ruamel.yaml.scalarstring import LiteralScalarString
 
 from frigate.api import app as main_app
 from frigate.api import (
+    app_auth,
     auth,
     camera,
     chat,
@@ -67,6 +68,7 @@ from frigate.api import (
     review,
 )
 from frigate.api.auth import require_admin_by_default
+from frigate.const import API_VERSION
 
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 logger = logging.getLogger("generate_api_auth_spec")
@@ -140,6 +142,7 @@ ACCESS_NOTES = {
 # Mirrors the router set wired up in frigate.api.fastapi_app.
 ROUTERS = [
     auth.router,
+    app_auth.router,
     camera.router,
     chat.router,
     classification.router,
@@ -166,7 +169,7 @@ def build_app() -> FastAPI:
     route table and the per-route dependencies are all we need to export and
     classify.
     """
-    app = FastAPI()
+    app = FastAPI(version=str(API_VERSION))
     for router in ROUTERS:
         app.include_router(router)
     return app

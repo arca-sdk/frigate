@@ -1,13 +1,12 @@
 {
-  "name": "web-new",
+  "name": "@frigate/web",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "postinstall": "patch-package",
     "build": "tsc && vite build --base=/BASE_PATH/",
-    "lint": "eslint . && npm run e2e:lint",
+    "lint": "eslint . && pnpm run e2e:lint",
     "e2e:lint": "node e2e/scripts/lint-specs.mjs",
     "lint:fix": "eslint --fix .",
     "preview": "vite preview",
@@ -22,6 +21,8 @@
   },
   "dependencies": {
     "@cycjimmy/jsmpeg-player": "^6.1.2",
+    "@frigate/client": "workspace:*",
+    "@frigate/contracts": "workspace:*",
     "@hookform/resolvers": "^5.9.1",
     "@radix-ui/react-alert-dialog": "^1.1.24",
     "@radix-ui/react-aspect-ratio": "^1.1.16",
@@ -81,6 +82,7 @@
     "react-icons": "^5.7.0",
     "react-konva": "^19.3.0",
     "react-markdown": "^10.1.0",
+    "react-resizable": "^3.2.0",
     "react-router-dom": "^7.18.4",
     "react-swipeable": "^7.0.2",
     "react-zoom-pan-pinch": "3.4.4",
@@ -116,7 +118,6 @@
     "globals": "^17.13.0",
     "i18next-cli": "^1.5.11",
     "monaco-editor": "^0.52.2",
-    "patch-package": "^8.0.1",
     "postcss": "^8.5.29",
     "prettier": "^3.9.9",
     "prettier-plugin-tailwindcss": "^0.8.1",
@@ -124,10 +125,5 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.71.1",
     "vite": "^8.3.3"
-  },
-  "overrides": {
-    "@radix-ui/react-compose-refs": "1.1.2",
-    "@radix-ui/react-popper": "1.2.8",
-    "@radix-ui/react-slot": "1.4.0"
   }
 }

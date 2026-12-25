@@ -1,0 +1,8 @@
+# generated, or formatted by their own tools
+packages/contracts/src/generated/
+packages/contracts/schema/
+pnpm-lock.yaml
+mobile/.expo/
+mobile/android/
+mobile/dist/
+mobile/ios/

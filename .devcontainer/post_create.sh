@@ -23,8 +23,5 @@ echo 'export LIBAVFORMAT_VERSION_MAJOR=$("$(python3 /usr/local/ffmpeg/get_ffmpeg
 
 make version
 
-cd web
-
-npm install
-
-npm run build
+pnpm install --frozen-lockfile --filter @frigate/web...
+pnpm --filter @frigate/web run build

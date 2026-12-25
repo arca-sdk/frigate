@@ -1,0 +1,21 @@
+{
+  "name": "@frigate/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Types for Frigate's API, generated from the backend",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "jiti scripts/generate.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "jiti": "2.6.1",
+    "json-schema-to-typescript": "^16.0.0",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^6.0.3"
+  }
+}

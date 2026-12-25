@@ -15,6 +15,7 @@ import uvicorn
 from peewee import SqliteDatabase
 from peewee_migrate import Router
 
+from frigate.api.app_session_store import app_sessions
 from frigate.api.auth import hash_password
 from frigate.api.fastapi_app import create_fastapi_app
 from frigate.camera import CameraMetrics, PTZMetrics
@@ -59,6 +60,7 @@ from frigate.jobs.export import reap_stale_exports
 from frigate.jobs.motion_search import stop_all_motion_search_jobs
 from frigate.log import _stop_logging
 from frigate.models import (
+    AppSession,
     Event,
     Export,
     Notice,
@@ -293,6 +295,7 @@ class FrigateApp:
             load_vec_extension=True,
         )
         models = [
+            AppSession,
             Event,
             Export,
             Notice,
@@ -625,6 +628,7 @@ class FrigateApp:
                     password_hash=password_hash,
                     notification_tokens=[],
                 ).execute()
+                app_sessions.remove_for_user("admin")
 
                 logger.info("********************************************************")
                 logger.info("********************************************************")

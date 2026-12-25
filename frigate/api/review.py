@@ -30,6 +30,7 @@ from frigate.api.defs.response.generic_response import GenericResponse
 from frigate.api.defs.response.review_response import (
     ReviewActivityMotionResponse,
     ReviewSegmentResponse,
+    ReviewSegmentWithStatusResponse,
     ReviewSummaryResponse,
 )
 from frigate.api.defs.tags import Tags
@@ -62,7 +63,7 @@ def get_label_clause(label: str, include_audio: bool = True):
 
 @router.get(
     "/review",
-    response_model=list[ReviewSegmentResponse],
+    response_model=list[ReviewSegmentWithStatusResponse],
     dependencies=[Depends(allow_any_authenticated())],
 )
 async def review(
