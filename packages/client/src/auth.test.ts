@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   AppAuth,
   SessionEndedError,
@@ -14,7 +14,7 @@ function setup() {
   const auth = new AppAuth({
     serverUrl: SERVER_URL,
     store,
-    fetch: server.fetch,
+    fetch: (request) => server.fetch(request),
     now: () => now,
   });
   return {
@@ -151,6 +151,67 @@ describe("AppAuth", () => {
 
     expect(store.value).toBeNull();
   });
+
+  it("aborts a stalled revocation and finishes local sign-out", async () => {
+    const { auth, server, store } = setup();
+    await auth.signIn("bob", server.password, "Pixel");
+    const fetch = vi
+      .spyOn(server, "fetch")
+      .mockImplementationOnce(() => new Promise<Response>(() => {}));
+
+    vi.useFakeTimers();
+    try {
+      const pending = auth.signOut();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(fetch.mock.calls[0]![0].signal.aborted).toBe(true);
+      await pending;
+      expect(store.value).toBeNull();
+      expect(auth.session).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(["signIn", "refresh"])(
+    "ignores a late %s response body after the deadline",
+    async (operation) => {
+      const { auth, server, store } = setup();
+      if (operation === "refresh") {
+        await auth.signIn("bob", server.password, "Pixel");
+      }
+      const original = server.fetch;
+      let finish!: () => void;
+      const delay = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      vi.spyOn(server, "fetch").mockImplementationOnce(async (request) => {
+        const response = await original(request);
+        const token = await response.json();
+        vi.spyOn(response, "json").mockImplementation(() =>
+          delay.then(() => token),
+        );
+        return response;
+      });
+
+      vi.useFakeTimers();
+      try {
+        const pending =
+          operation === "refresh"
+            ? auth.refresh()
+            : auth.signIn("bob", server.password, "Pixel");
+        const failed = expect(pending).rejects.toThrow(/timed out/);
+        const signedOut = auth.signOut();
+        await vi.advanceTimersByTimeAsync(10_000);
+        await Promise.all([failed, signedOut]);
+        finish();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(store.value).toBeNull();
+        expect(auth.session).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it.each(["signIn", "refresh"])(
     "sign-out wins over an unfinished %s",

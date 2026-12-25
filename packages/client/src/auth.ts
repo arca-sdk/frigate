@@ -67,6 +67,27 @@ export interface AppAuthOptions {
 type Listener = (session: StoredSession | null) => void;
 
 const DEFAULT_REFRESH_MARGIN_MS = 5 * 60 * 1000;
+const AUTH_REQUEST_TIMEOUT_MS = 10_000;
+
+// Only fetch and read the body inside the deadline. Even if a transport
+// ignores cancellation, a late result must never reach the session store.
+async function withAuthDeadline<T>(
+  request: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("Authentication request timed out"));
+      controller.abort();
+    }, AUTH_REQUEST_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([request(controller.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function signInFailure(status: number): SignInFailure {
   switch (status) {
@@ -143,7 +164,7 @@ export class AppAuth {
       if (!response.ok) {
         throw new SignInError(signInFailure(response.status), response.status);
       }
-      return this.accept((await response.json()) as AppToken);
+      return this.accept(response.token);
     });
   }
 
@@ -177,28 +198,30 @@ export class AppAuth {
   }
 
   private async doSignOut(): Promise<void> {
-    let session = await this.load();
+    const session = await this.load();
     if (session === null) {
       return;
     }
 
     try {
-      if (session.accessTokenExpiresAt <= this.now()) {
-        session = await this.doRefresh();
-      }
-      await this.fetchImpl(
-        new Request(
-          serverPath(
-            this.options.serverUrl,
-            `api/auth/sessions/${session.sessionId}`,
-          ),
-          {
+      const { sessionId, accessToken } =
+        session.accessTokenExpiresAt <= this.now()
+          ? await this.doRefresh()
+          : session;
+      const url = serverPath(
+        this.options.serverUrl,
+        `api/auth/sessions/${sessionId}`,
+      );
+      await withAuthDeadline((signal) =>
+        this.fetchImpl(
+          new Request(url, {
             method: "DELETE",
+            signal,
             headers: {
-              Authorization: `Bearer ${session.accessToken}`,
+              Authorization: `Bearer ${accessToken}`,
               "X-CSRF-TOKEN": "1",
             },
-          },
+          }),
         ),
       );
     } catch {
@@ -219,29 +242,39 @@ export class AppAuth {
     const response = await this.post("api/auth/token/refresh", {
       refresh_token: session.refreshToken,
     });
-    if (response.status === 401 || response.status === 404) {
-      await this.end();
-      throw new SessionEndedError();
-    }
     if (!response.ok) {
+      if (response.status === 401 || response.status === 404) {
+        await this.end();
+        throw new SessionEndedError();
+      }
       throw new Error(
         `Refreshing the session failed (HTTP ${response.status})`,
       );
     }
-    return this.accept((await response.json()) as AppToken);
+    return this.accept(response.token);
   }
 
-  private post(path: string, body: unknown): Promise<Response> {
-    return this.fetchImpl(
-      new Request(serverPath(this.options.serverUrl, path), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRF-TOKEN": "1",
-        },
-        body: JSON.stringify(body),
-      }),
-    );
+  private post(
+    path: string,
+    body: unknown,
+  ): Promise<{ ok: true; token: AppToken } | { ok: false; status: number }> {
+    return withAuthDeadline(async (signal) => {
+      const response = await this.fetchImpl(
+        new Request(serverPath(this.options.serverUrl, path), {
+          method: "POST",
+          signal,
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-TOKEN": "1",
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+      if (!response.ok) {
+        return { ok: false, status: response.status };
+      }
+      return { ok: true, token: (await response.json()) as AppToken };
+    });
   }
 
   private async accept(token: AppToken): Promise<StoredSession> {
